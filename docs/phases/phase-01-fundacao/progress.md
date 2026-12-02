@@ -1,7 +1,7 @@
 # phase-01-fundacao — Progress
 
 **Status:** in_progress
-**SIs:** 2/5 completed
+**SIs:** 3/5 completed
 
 ### SI-01.1 — Inicializar o projeto uv e a configuração
 - **Status:** completed
@@ -21,9 +21,13 @@
   - Ferramentas `TaskCreate`/`TaskUpdate` indisponíveis nesta sessão; progresso acompanhado só pelo `progress.md`.
 
 ### SI-01.3 — Implementar as operações de reservas e visitantes
-- **Status:** pending
-- **Tests:** no checks yet
-- **Observations:** none
+- **Status:** completed
+- **Tests:** curl: 7/7 ACs ok (verificação por comandos `uv run python`, sem API nem Gemini; o último AC é a restauração do SI-01.4, ainda não rodada)
+- **Observations:**
+  - Adicionados em `src/aurora/armazenamento.py`: `ResultadoReserva`, `criar_reserva`, `cancelar_reserva`, `autorizar_visitante`, `listar_reservas_ativas`, `area_ocupada`, `listar_visitantes`. A recusa que exige ROLLBACK usa a exceção interna `_Recusa` (levantada dentro de `transacao_escrita`), para o ROLLBACK acontecer e o COMMIT não falhar.
+  - `autorizar_visitante` reutiliza `ResultadoReserva` (sem `codigo`) como resultado tratável.
+  - Verificado: reserva `RSV-4822` e segunda recusada `RESERVA_OCUPADA` (sem código/apto); disputa com dois processos `&` → um `ok` e outro `RESERVA_OCUPADA`, 1 reserva ativa, e o contador não avançou para a perdedora (4823 seguiu 4822); cancelamento de outro apto/duplo → `RESERVA_NAO_ENCONTRADA`; recriar após cancelar → `RSV-4825` (diferente do cancelado `RSV-4822`, que permanece `cancelada`); lock segurado por 8 s → `ARMAZENAMENTO_OCUPADO` após 5,0 s sem traceback e nada gravado.
+  - O banco `estado/condominio.db` tem agora dados de teste (reservas `RSV-4822..4825`, visitante de teste); serão descartados por `uv run aurora-restaurar` (SI-01.4).
 
 ### SI-01.4 — Implementar o comando de restauração
 - **Status:** pending
