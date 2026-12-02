@@ -219,3 +219,32 @@ def listar_visitantes(apartamento: str) -> list[dict]:
         return [dict(linha) for linha in linhas]
     finally:
         conexao.close()
+
+
+def restaurar_dados_iniciais() -> tuple[int, int]:
+    """Volta reservas e visitantes ao estado de dados/ numa única transação.
+
+    Lê dados/*.json só para leitura. Nunca diminui o contador (G3) e não toca nas sessões.
+    Devolve (quantidade de reservas, quantidade de visitantes) carregadas.
+    """
+    reservas = json.loads((config.DADOS_DIR / "reservas.json").read_text(encoding="utf-8"))
+    visitantes = json.loads((config.DADOS_DIR / "visitantes.json").read_text(encoding="utf-8"))
+    conexao = conectar()
+    try:
+        with transacao_escrita(conexao):
+            conexao.execute("DELETE FROM reservas")
+            conexao.execute("DELETE FROM visitantes")
+            conexao.executemany(
+                "INSERT INTO reservas (codigo, apartamento, area, data, status) VALUES (?, ?, ?, ?, 'ativa')",
+                [(r["codigo"], r["apartamento"], r["area"], r["data"]) for r in reservas],
+            )
+            conexao.executemany(
+                "INSERT INTO visitantes (apartamento, nome, data) VALUES (?, ?, ?)",
+                [(v["apartamento"], v["nome"], v["data"]) for v in visitantes],
+            )
+            conexao.execute(
+                "UPDATE contador SET proximo = max(proximo, ?) WHERE id = 1", (proximo_codigo_dos_dados(),)
+            )
+        return len(reservas), len(visitantes)
+    finally:
+        conexao.close()

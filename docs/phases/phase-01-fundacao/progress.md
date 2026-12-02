@@ -1,7 +1,7 @@
 # phase-01-fundacao — Progress
 
 **Status:** in_progress
-**SIs:** 3/5 completed
+**SIs:** 4/5 completed
 
 ### SI-01.1 — Inicializar o projeto uv e a configuração
 - **Status:** completed
@@ -30,9 +30,14 @@
   - O banco `estado/condominio.db` tem agora dados de teste (reservas `RSV-4822..4825`, visitante de teste); serão descartados por `uv run aurora-restaurar` (SI-01.4).
 
 ### SI-01.4 — Implementar o comando de restauração
-- **Status:** pending
-- **Tests:** no checks yet
-- **Observations:** none
+- **Status:** completed
+- **Tests:** curl: 5/5 ACs ok (comandos `uv run aurora-restaurar` + consultas SQLite, sem API nem Gemini)
+- **Observations:**
+  - Criado `src/aurora/restaurar.py` (`main()`); adicionado `restaurar_dados_iniciais()` em `src/aurora/armazenamento.py` (uma `transacao_escrita`, devolve contagens). `uv sync` não precisou rodar de novo; o script `aurora-restaurar` já estava no `pyproject.toml` do SI-01.1.
+  - Verificado: 3 reservas (`RSV-1377`, `RSV-2950`, `RSV-4821`, todas `ativa`) e 2 visitantes (Marina Duarte, Paulo Nogueira); sujar (cancelar `RSV-1377`, criar `RSV-4826`, visitante de teste) e restaurar volta ao estado inicial; contador 4827 antes e depois (não diminui), próximo código `RSV-4827`; `git diff --stat dados/` vazio.
+  - Clone limpo: `estado/` movido (não apagado) para o scratchpad, `aurora-restaurar` recriou o banco com schema, 3 reservas, 2 visitantes, `proximo = 4822`, `wal`. Depois o `estado/` original foi recolocado; o banco novo ficou no scratchpad.
+  - Extra verificado: com outro processo segurando `BEGIN IMMEDIATE`, o comando imprime mensagem clara e sai com código 1, sem traceback.
+  - Estado final do `estado/condominio.db`: restaurado, com contador em 4828 (as reservas de teste não voltam, mas o contador não diminui, como previsto).
 
 ### SI-01.5 — Expor as rotas de verificação e o comando de subida
 - **Status:** pending
