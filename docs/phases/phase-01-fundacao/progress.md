@@ -1,0 +1,31 @@
+# phase-01-fundacao — Progress
+
+**Status:** in_progress
+**SIs:** 1/5 completed
+
+### SI-01.1 — Inicializar o projeto uv e a configuração
+- **Status:** completed
+- **Tests:** 5/5 ACs ok (conteúdo do `.env.example` não lido por mim; ver observação)
+- **Observations:**
+  - `.env.example` foi criado pelo usuário (o Write e o `cat` foram negados por regra de permissão em `.env*`, não contornado). Existe, aparece como não rastreado (não está ignorado), mas o conteúdo (`GOOGLE_API_KEY=` e `GOOGLE_GENAI_USE_ENTERPRISE=`, sem valores) não foi conferido por mim; o usuário pode confirmar com `! cat .env.example`.
+  - `uv init` gerou `requires-python = ">=3.15"` e `.python-version` `3.15`; ajustado para `>=3.12`, `.python-version` mantido conforme o plano. Removido o bloco `authors` gerado (continha e-mail pessoal; fork público).
+
+### SI-01.2 — Infra: criar o schema e a conexão do armazenamento
+- **Status:** pending
+- **Tests:** no checks yet
+- **Observations:** none
+
+### SI-01.3 — Implementar as operações de reservas e visitantes
+- **Status:** pending
+- **Tests:** no checks yet
+- **Observations:** none
+
+### SI-01.4 — Implementar o comando de restauração
+- **Status:** pending
+- **Tests:** no checks yet
+- **Observations:** none
+
+### SI-01.5 — Expor as rotas de verificação e o comando de subida
+- **Status:** pending
+- **Tests:** no checks yet
+- **Observations:** none
