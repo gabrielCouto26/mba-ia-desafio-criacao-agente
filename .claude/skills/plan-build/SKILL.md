@@ -11,7 +11,6 @@ This file is the **dispatcher**. It runs preflight gates, decides which phase to
 - `phase-a.md` — scaffold + Technical Specifications + A5 pause.
 - `phase-b.md` — SIs + Dependency Map + Deliverables (after A5 "Continue now", or as resume target).
 - `phase-c.md` — append-mode (incremental delta builds when a fully-completed artifact exists).
-- `templates/screen-si.md` — Screen SI Xa/Xb templates (read on demand from Phase B when `ui_in_scope: true`).
 - `templates/tech-specs/*.md` — per-subsection Tech Specs templates (read on demand from Phase A4).
 
 This skill is **main-writes**: the main thread reads `context.md`, decomposes scope into Step Implementations, expands Technical Specifications, and writes the final artifact via incremental `Edit` calls. The runtime is **2-phase + append**, with a pause point between Technical Specifications and Step Implementations — the format of the final file is **unchanged** (`## Step Implementations` precedes `## Technical Specifications` per the canonical artifact shape; sentinelas preserve section order during the split).
@@ -47,10 +46,6 @@ Check `{target_dir}/context.md`. Abort with `"context.md not found for {phase NN
 ### Gate 3 — context.md frontmatter kind match
 
 Bounded Read of the top `---` block. **Parse the full frontmatter into memory** — capture all standard fields (`kind`, `name`, `sources_mtime`) AND any transient-state markers (`state:` per `plan-pipeline/SKILL.md`'s Artifact frontmatter format). Infer `kind` per the reading rules in `plan-pipeline/SKILL.md` (rules 1–4). The inferred kind must match the detected input mode. Mismatch aborts with: `"context.md is a {inferred} artifact but you ran plan-build in {detected} mode."` Legacy phase artifacts with `phase:` integer and no `kind:` are accepted as phase mode via the `name:` prefix rules. Keep the parsed frontmatter in memory — downstream gates and Phase A/B/C reuse it without re-reading.
-
-### Gate 3.5 — Partial context.md detection (Decisão #28, task mode only)
-
-Reuse the frontmatter already parsed in Gate 3. If `state: partial-awaiting-inventory` is present → abort: `"context.md for task {slug} is partial (state: partial-awaiting-inventory — plan-context wrote minimum scope-only context for screen-inventory to read). Run /screen-inventory {slug} to create inventory, then rerun /plan-context {slug} to complete context.md before building."`. **No additional reads** — reuses Gate 3's parsed frontmatter.
 
 ### Gate 4 — validation.md existence
 
@@ -98,22 +93,6 @@ Interpret:
 
 Note: this check does not verify `## Inherited Decisions Detail` because it may legitimately be empty (Phase 1 with no prior phases, or task mode with no inherited phase + no correlator-confirmed docs).
 
-### Gate 9 — Inventory staleness check (when applicable)
-
-Bounded grep on context.md:
-
-`Grep -n '^## UI Inventory$' {target_dir}/context.md`
-
-Interpret (the four pattern tests below are mutually exclusive by token-anchor construction; order of evaluation does not matter):
-
-- **Zero matches** → no UI scope; `ui_in_scope: false`. Skip the rest of this gate.
-- **≥1 match** — bounded read of the section body, then test the body content against two independent pattern tests:
-  - **Body matches `_No screen inventory —[^_]*deferred[^_]*_`** → `ui_in_scope: deferred`; skip the staleness check (deferred state is legitimate).
-  - **Body matches `_Frontend-runtime only —[^_]*_`** → `ui_in_scope: logic-only`; skip the staleness check (logic-only state is legitimate, parallel to deferred — user opted out of inventory because the phase only introduces FE-runtime architectural-transversal TDs and no UI surface). The token-anchor `_Frontend-runtime only —` is mutually exclusive with the deferred placeholder's `_No screen inventory —` token by construction (per `plan-context/SKILL.md` Step 0.5).
-  - **Body has populated digest** (neither placeholder matched) → `ui_in_scope: true`. Extract the `**Source:** \`{path}\`` line via bounded read; `stat` that path; compare against `sources_mtime` entry in context.md frontmatter for the same key. If inventory file mtime is newer → abort: `"Screen inventory at {path} has been updated since context.md was generated. Run /plan-context <arg> to regenerate."`.
-
-After this gate, `ui_in_scope` is one of `true | false | deferred | logic-only` and is held in memory through every phase.
-
 ### Gate 9.5 — Last-slice coverage gate (phase mode, slicing only)
 
 Runs only in phase mode and only when the current phase has ≥2 `scope_type: phase` docs for `NN` (monolithic phases skip this gate entirely — no cross-slice gap is possible by construction).
@@ -127,7 +106,7 @@ Procedure:
 5. If any capability is uncovered by the union → hard abort: `"Phase NN has uncovered capabilities: <list>. Update covers_capabilities in at least one sibling's phase-scope doc, or add new slices via /research, before building the last slice."`
 6. If the union covers every capability → proceed to Gate 10.
 
-This gate is the hard-error counterpart of `plan-validate`'s Check 8 `MC-cross-N` advisory (per plan-pipeline slicing model — Phase-level coverage gate section).
+This gate is the hard-error counterpart of `plan-validate`'s Check 7 `MC-cross-N` advisory (per plan-pipeline slicing model — Phase-level coverage gate section).
 
 ### Gate 10 — Resume detection
 
@@ -187,48 +166,11 @@ Phase B7:
 DONE. Wrote {N} SIs ({SI-NN.1, SI-NN.2, ...}). Technical Specifications: {comma-separated subsection names, or "none"}. Dependency Map + Deliverables written. Next: run /implement {identifier} to execute the plan SI-by-SI.
 ```
 
-**Modern-mode hint (B7) — emit conditionally.** When the plan frontmatter declares `test_specs_aware: true` AND at least one SI carries a `**Test Specs:** _pending` placeholder, replace the legacy "Next:" line with a `/plan-test-specs` hint emitted before the `/implement` invocation:
-
-```
-DONE. Wrote {N} SIs ({SI-NN.1, SI-NN.2, ...}). Technical Specifications: {...}. Dependency Map + Deliverables written. Next: run /plan-test-specs {identifier} to author spec files for screen-wiring/controller/cross-layer SIs (look for `**Test Specs:** _pending /plan-test-specs_` placeholders), then /implement {identifier}.
-```
-
-Without this hint a fresh build of a modern phase routes the user straight to `/implement`, which then aborts with "PENDING TEST SPECS: Run /plan-test-specs <slug> first." — unnecessary round-trip. Modern phases backend-pure (zero placeholders) should NOT receive the hint — it would point at a `/plan-test-specs` invocation that no-ops. Detection algorithm (compound):
-
-```bash
-TEST_SPECS_AWARE=$(awk '/^---$/{f=!f;next} f' "$PLAN" | grep -c "^test_specs_aware: true$" || echo 0)
-PENDING=$(grep -c "^\*\*Test Specs:\*\* _pending" "$PLAN" || echo 0)
-# Emit modern hint só quando modern AND placeholders exist
-[ "$TEST_SPECS_AWARE" -gt 0 ] && [ "$PENDING" -gt 0 ] && emit_modern_hint || emit_legacy_hint
-```
-
-Modern plan SEM placeholders (fase backend pura) cai no fallback legacy "Next: run /implement" — evita o no-op `/plan-test-specs`. Plans em modo legacy (frontmatter sem `test_specs_aware: true`) também caem no fallback, mantendo a shape original byte-by-byte.
-
 Phase C7 (append-mode):
 
 ```
 DONE (append-mode). Processed {N} delta events: {summary list — Edit cirúrgica on SI-X.Y / Append amendment SI-N.M / Append new behavior SI-N.M / Annotate superseded SI-X.Y}. sources_mtime refreshed; progress.md updated for new SIs. Next: run /implement <new-SI> to execute the appended work (only when amendment / new-behavior SIs were created).
 ```
-
-**Modern-mode hint (C7) — emit conditionally.** When the plan declares `test_specs_aware: true` AND **either** new placeholders exist (PENDING > 0) **or** any spec already lives in `<subproject>/specs/` (EXISTING_SPECS > 0), replace the legacy "Next:" line with a `/plan-test-specs` hint:
-
-```
-DONE (append-mode). Processed {N} delta events: ... sources_mtime refreshed; progress.md updated for new SIs. Next: run /plan-test-specs <slug> to re-stamp Last sync of PRESERVED specs and author specs for any new screen-wiring/controller/cross-layer SIs, then /implement <new-SI>.
-```
-
-C7 extends the B7 algorithm with `EXISTING_SPECS` because Phase C5 refreshes `sources_mtime` on the plan — that bumps the plan's mtime above every PRESERVED spec's `Last sync`, so even when no new placeholder was appended, existing specs need a re-stamp pass to satisfy `/implement`'s preflight (otherwise it falsely aborts STALE). Detection algorithm (compound):
-
-```bash
-TEST_SPECS_AWARE=$(awk '/^---$/{f=!f;next} f' "$PLAN" | grep -c "^test_specs_aware: true$" || echo 0)
-PENDING=$(grep -c "^\*\*Test Specs:\*\* _pending" "$PLAN" || echo 0)
-# Scan every subproject's `specs/` directory at once via path glob — works for any subproject layout
-# (specs live at `<subproject>/specs/*.plan.md` by convention; see plan-test-specs/SKILL.md § "Resolve spec path(s)")
-EXISTING_SPECS=$(find . -path '*/specs/*.plan.md' -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null | wc -l)
-# Emit C7 modern hint quando modern AND (novos placeholders OU specs existentes)
-[ "$TEST_SPECS_AWARE" -gt 0 ] && { [ "$PENDING" -gt 0 ] || [ "$EXISTING_SPECS" -gt 0 ]; } && emit_modern_hint || emit_legacy_hint
-```
-
-In legacy mode OR modern without placeholders AND without existing specs, the hint is omitted — output keeps its original shape byte-by-byte. Hard rules below are unchanged: `test_specs_aware` is owned by `phase-a.md` (frontmatter emission rule), not by dispatch logic of this SKILL.md.
 
 ### Failure at any step
 
@@ -249,11 +191,11 @@ These invariants apply across every phase. They are listed here (and only here) 
 - **Never write the full file in a single Write call.** Incremental (scaffold → Tech Specs subsections via Edit → SI-by-SI Edits → Dep Map Edit → Deliverables Edit) is mandatory — it respects output size limits and the SI-by-SI no-lookback rule.
 - **No decisions-doc reads (TDs in memory from context.md).** All TD detail is in context.md's `## Decisions Detail` (current-scope) and `## Inherited Decisions Detail` (inherited). Any reference to a TD in Technical actions uses the Recommendation prose already in memory from whichever of A1 or B1 ran.
 - **Never re-read context.md within a phase by default.** Read once at A1 in Phase A. In Phase B, B1(a) reads context.md only on new-session resume (same-session continuation skips B1 entirely — the content is in the message log). Re-reads are the on-demand fallback documented at the end of Phase B § B1 — fire only when working memory recall fails.
-- **Phase B Technical actions must align with Phase A Tech Specs.** Tech Specs become available to Phase B either through the message log (same-session continuation, from the A4 Edit arguments) or through B1(b) (new-session resume, bounded read of `## Technical Specifications` from `{target_path}`). Either way, B2 and B4 consume those normalized specs (Data Model field names, API Contracts shapes, Authorization Matrix rows, Error Catalog codes, UI Contracts per screen). Do not re-derive these from raw TD prose in Phase B — the only canonical surface is what Phase A wrote.
+- **Phase B Technical actions must align with Phase A Tech Specs.** Tech Specs become available to Phase B either through the message log (same-session continuation, from the A4 Edit arguments) or through B1(b) (new-session resume, bounded read of `## Technical Specifications` from `{target_path}`). Either way, B2 and B4 consume those normalized specs (Data Model field names, API Contracts shapes, Authorization Matrix rows, Error Catalog codes). Do not re-derive these from raw TD prose in Phase B — the only canonical surface is what Phase A wrote.
 - **Never re-read already-written SIs.** After Edit appends an SI block to the file, do not Read it back. Grep headers only if a cross-ref is needed (`Grep -n '^### SI-' {target_path}`).
 - **Do not invent TDs or conventions.** Every citation must be sourced from context.md — `## Decisions Index`, `## Decisions Detail`, `## Inherited Decisions Detail`, or `## Inherited Conventions`.
 - **Do not emit prose outside the template.** The artifact has a fixed shape; no meta-commentary, no "Notes for the implementer" sections beyond what the template provides.
-- **No Agent dispatch in /plan-build default path.** Reads of context.md, library-refs.md, and inventory bounded sections happen directly from the main thread. The skill may call `Skill` (e.g., `context7` MCP tool) or `AskUserQuestion` (the A5 pause, Phase C diff preview) — both are main-thread tool calls, not subagent dispatches.
+- **No Agent dispatch in /plan-build default path.** Reads of context.md and library-refs.md happen directly from the main thread. The skill may call `Skill` (e.g., `context7` MCP tool) or `AskUserQuestion` (the A5 pause, Phase C diff preview) — both are main-thread tool calls, not subagent dispatches.
 - **Aborts replace writes (per Gate 10).** Gate 10 requires both `<!-- SIs will be written in Phase B -->` AND `<!-- phase-a-complete -->` to enter the resume branch. The 5 abort outcomes:
   - Abort before A3 → no file exists. Next `/plan-build <arg>` runs fresh Phase A.
   - Abort mid-A4 OR mid-A4.5 (some Tech Specs subsections written, optionally a `<!-- {rule-id}-pending -->` sentinel from a `docs/rules/plan-build/` rule abort, A4.6 didn't run, phase-a-complete absent) → next run sees only the SIs sentinela; routes to fresh Phase A; Write in A3 overwrites the half-built file (including any custom-rule sentinel). Partial Tech Specs are discarded — never read by Phase B; A4.5 re-runs all rules against the freshly-rendered Tech Specs.
@@ -261,8 +203,6 @@ These invariants apply across every phase. They are listed here (and only here) 
   - Abort mid-Phase B between B4 SI Edits (SIs sentinela already replaced, phase-a-complete still present) → next run sees only phase-a-complete; routes to fresh Phase A; Write overwrites.
   - Abort after B7 success (all sentinelas removed) → next run sees neither; routes to **Phase C (append-mode)** by default (or fresh Phase A under `--rebuild`).
   In all cases the user does not need to `rm` anything; just rerun.
-- **Inventory file reads are bounded per-screen.** Never Read the full inventory file; always grep for screen section boundaries first (Phase A § A4 step c).
-- **`ui_in_scope: deferred` state.** UI Contracts and UI ↔ API Traceability Matrix subsections are NOT emitted when `ui_in_scope == deferred`. The artifact is valid without them — deferred UI is an explicit user decision documented in `## Non-UI / Deferred Capabilities`. Phase B's `templates/screen-si.md` is also not read in this state.
 - **TD Scope filter from A2 is mandatory in A4.** TDs with `Scope: Repo-wide` are never rendered in any runtime subsection (Phase A § A2).
 - **Sentinela canonical source.** The literal forms `<!-- SIs will be written in Phase B -->`, `<!-- phase-a-complete -->`, and `<!-- {rule-id}-pending -->` (canonical: `<!-- ccr-pending -->`; future abort-capable rules in `docs/rules/plan-build/` declare their own unique `{rule-id}` in their body) are defined in Gate 10 above. Phase A writes them; Phase B consumes the first two; Gate 10 reads any `<!-- *-pending -->` generically. Never paraphrase. Validator flags drift between Gate 10 and any phase file's Edit anchors or rule MD body.
 

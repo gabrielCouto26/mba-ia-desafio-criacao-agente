@@ -37,23 +37,7 @@ If the resulting delta event list is empty, abort with: `"No deltas detected in 
 
 ## C2. Delta classification per event
 
-**Frontend Runtime TD pre-check.** Before the parameter-extraction grep below, look up the affected TD's `**Renders in:**` value via bounded grep on the dirty source file: `Grep -nE '^\*\*Renders in:\*\* ' <decisions-doc>` within the TD's line range (`### TD-NN:` header to next `### TD-` or EOF). Then:
-
-- **TD has `Renders in: frontend-runtime`** (explicit) → route the event through the Frontend Runtime delta path (below) instead of the parameter-extraction grep. The classification is structurally different: edits target the `### Frontend Runtime → #### {td-slug}/TD-NN` subsection (when the subsection already exists in the plan) and the `SI-NN.X` Setup/Migration/Verification SIs derived from it (per `templates/frontend-runtime-si.md`).
-- **TD has `Renders in: ui-contracts`** OR marker absent → continue with the standard parameter-extraction flow below (backend / per-screen UI behavior).
-
-**Frontend Runtime delta path (when the pre-check matched):**
-
-1. Bounded grep `Grep -n '^### Frontend Runtime$' {target_path}` to locate the subsection. Two cases:
-   - **Subsection present:** bounded read of the subsection range (start to next `^### `) → look for `#### {td-slug}/TD-NN —` heading. If present, the affected TD is already materialized; revisions edit the subsection in place (Pattern / Setup / Migração rows / Verificação fields per the Revisions one-liner's prose). If absent (i.e., subsection exists for OTHER FE Runtime TDs but not this one), append a new `#### {td-slug}/TD-NN — {topic}` block via the `templates/tech-specs/frontend-runtime.md` template before processing SI-level deltas.
-   - **Subsection absent (first appearance of any Frontend Runtime TD in this plan):** append the entire `### Frontend Runtime` subsection in canonical order — after `### UI Contracts` if present, otherwise after the last existing `### ` Tech Specs subsection, and **before** `### UI ↔ API Traceability Matrix` if that exists. Materialize the subsection completely via `templates/tech-specs/frontend-runtime.md`. Then proceed to SI-level deltas.
-2. SI-level edits: locate the SIs that derived from this TD's Frontend Runtime subsection — they are plain `SI-NN.X` SIs whose Technical actions cite `### Frontend Runtime → #### {td-slug}/TD-NN` (find via `Grep -n '### Frontend Runtime → #### {td-slug}/TD-NN' {target_path}` then walk up to the nearest `^### SI-` header). Cross-reference each SI's status in `progress.md` (same `completed | pending` table as the standard flow below).
-3. For events that did NOT match any existing SI (the TD is new to the plan, or the cited subsection is freshly materialized in step 1), classify as **new behavior** and append SIs via `templates/frontend-runtime-si.md` (Setup + Migrations + optional Verification per the canonical Dependency contract), in place of the standard generic `### SI-N.M — <delta-derived title>` prose.
-4. **Supersede edge case** (TD's `**Renders in:**` flipped from `ui-contracts` to `frontend-runtime` via `/plan-resolve` M3 (d)): the M3 edit kind in `plan-resolve/SKILL.md` mutates the decisions doc but does NOT add a Revisions block or supersede marker — so C1 currently DOES NOT detect this re-classification as a delta event. The canonical recovery is `/plan-build <scope> --rebuild`, which forces fresh Phase A and re-runs A2 filter from scratch (correctly routing the re-classified TD into `### Frontend Runtime` and skipping it from per-screen UI Contracts subsections). **Future extension (not yet implemented):** add `kind: reclassify` delta detection that, when a TD's `**Renders in:**` marker has flipped between dispatches, annotates the old per-screen UI Contracts SIs as superseded (`> SUPERSEDED — see SI-N.M (TD migrated to ### Frontend Runtime)`) and appends fresh Setup/Migration/Verification SIs via `templates/frontend-runtime-si.md`.
-
-**Standard parameter-extraction flow (when the Frontend Runtime pre-check did NOT match):**
-
-- `Grep -n '<parameter-or-keyword>' {target_path}` where the parameter is extracted from the Revisions one-liner's prose. Heuristic priority (first non-empty wins): (1) explicit path fragments containing `/` — these can reference **any subproject** in scope (e.g., `docs/openapi.json` for repo-shared docs, `<backend-subproject>/openapi.json` for backend-owned artifacts, `<frontend-subproject>/<entry>/<file>` for frontend-owned files); (2) backticked code tokens (e.g., `` `argon2id` ``, `` `@nestjs/jwt` ``); (3) numeric thresholds with units (e.g., `64MiB`, `30s`, `12 rounds`); (4) bare lib/identifier names matching the TD's `**Libraries:**` line (e.g., `argon2`, `bcrypt`). When the one-liner contains multiple tokens of the same priority, extract the **longest** concrete token. The C3 diff preview is the user-facing safety net for misextraction — they cancel the affected delta if the grep target is wrong.
+- `Grep -n '<parameter-or-keyword>' {target_path}` where the parameter is extracted from the Revisions one-liner's prose. Heuristic priority (first non-empty wins): (1) explicit path fragments containing `/` — these can reference **any subproject** in scope (e.g., `dados/regulamento.md`, `app/tools/reservas.py`); (2) backticked code tokens (e.g., `` `DatabaseSessionService` ``, `` `google-adk` ``); (3) numeric thresholds with units (e.g., `64MiB`, `30s`, `12 rounds`); (4) bare lib/identifier names matching the TD's `**Libraries:**` line (e.g., `aiosqlite`, `fastapi`). When the one-liner contains multiple tokens of the same priority, extract the **longest** concrete token. The C3 diff preview is the user-facing safety net for misextraction — they cancel the affected delta if the grep target is wrong.
 
 For each match, look up the SI containing the matched line (find the nearest `^### SI-` header above the match line). Cross-reference the SI's status in `progress.md` (per-SI Status is `completed | pending` per `implement/SKILL.md` § "Format" — there is no per-SI `in_progress` value):
 
@@ -67,22 +51,6 @@ The file-level `Status:` field in `progress.md` (which CAN be `in_progress | com
 For events that did NOT match any SI (the parameter isn't cited in any existing SI), classify as **new behavior**: append a new SI describing the work introduced by the Revision (`### SI-N.M — <delta-derived title>`).
 
 For supersede events: mark the affected SI(s) with an annotation `> SUPERSEDED — see SI-N.M (covers the new TD <new-ref>)` and append a new SI implementing the substitute TD's path. The original SI's prose is preserved but flagged.
-
-**Conditional `**Test Specs:** _pending /plan-test-specs_` placeholder em new SIs (modern plans only).** Quando o plan-build emite um new SI (amendment OR new behavior) em modo modern (frontmatter declara `test_specs_aware: true`), aplicar o mesmo critério field-based descrito em `phase-b.md` § "Conditional emit of `**Test Specs:**` field":
-
-- **Frontend wiring (Xb)** — SI_ID emitido termina com sufixo `b` (ex: `SI-NN.5b`) → emit `**Test Specs:** _pending /plan-test-specs_` no header. Esse case ocorre quando C2 deriva o new SI de um delta no `### UI Contracts` ou inventário, e usa o template `screen-si.md` Xb.
-- **Backend controller wiring** — SI emit inclui `**Route:** <METHOD> /...` no header (regex `^\\*\\*Route:\\*\\* (GET|POST|PUT|PATCH|DELETE) /` no rendered SI block) → emit placeholder.
-- **Cross-layer SI** — title contém literalmente `(cross-layer)` keyword (ex: `### SI-NN.8 — Fluxo de upload (cross-layer)`) → emit placeholder.
-
-Plain backend service SIs, schemas, providers, frontend runtime SIs (via `templates/frontend-runtime-si.md`) NÃO recebem placeholder — comportamento existente preservado. Frontend Runtime delta path (acima) explicitly NÃO recebe placeholder porque seus SIs não têm `**Route:**` nem `**Figma:**` por construção.
-
-Mode detection é via grep do frontmatter:
-
-```bash
-TEST_SPECS_AWARE=$(awk '/^---$/{f=!f;next} f' "$PLAN" | grep -c "^test_specs_aware: true$" || echo 0)
-```
-
-Modern (`TEST_SPECS_AWARE > 0`) → aplica regra acima. Legacy (`TEST_SPECS_AWARE = 0`) → skip; new SIs emitem sem `**Test Specs:**` field (back-compat — comportamento pré-migração).
 
 ## C3. Diff preview before apply
 
@@ -111,8 +79,6 @@ For each accepted change, Edit the plan file:
 ## C5. Refresh `sources_mtime`
 
 After all Edits applied, refresh `sources_mtime` entries in the plan file's frontmatter for each dirty source processed: `stat -c '%y' <path>` → write ISO-8601 timestamp. This prevents the same deltas from re-firing on the next `/plan-build` invocation.
-
-**Modern-mode interaction with specs.** O refresh do `sources_mtime` torna `mtime(plan) > Last sync(spec)` para todo spec PRESERVED existente — o que dispararia falso STALE no `/implement` preflight. Por isso, em modo modern (frontmatter declara `test_specs_aware: true`), após `/plan-build` append-mode terminar, o user **deve** rodar `/plan-test-specs <slug>`, que re-stampa `Last sync` dos PRESERVED + processa NEW (placeholders adicionados na C2). O hint condicional do C7 (vide `SKILL.md` § "Output contract → Phase C7") emite essa instrução automaticamente quando aplicável; phase-c.md NÃO duplica o template do output — o conditional emit vive **exclusivamente** em `SKILL.md`.
 
 ## C6. Update `progress.md` for newly-appended SIs
 

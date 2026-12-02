@@ -1,12 +1,12 @@
 ---
 name: plan-pipeline
-description: "Entry point and shared conventions for the plan pipeline (phase and task modes). Invoke directly when the user asks about planning without specifying a stage — this skill orients them to the pipeline stages (context → validate → resolve → build → specs [optional]). For actual work, use the stage skills: plan-context, plan-validate, plan-resolve, plan-build, plan-test-specs."
+description: "Entry point and shared conventions for the plan pipeline (phase and task modes). Invoke directly when the user asks about planning without specifying a stage — this skill orients them to the pipeline stages (context → validate → resolve → build → implement). For actual work, use the stage skills: plan-context, plan-validate, plan-resolve, plan-build, implement."
 disable-model-invocation: true
 ---
 
 # Plan Pipeline Overview
 
-Planning is a pipeline of up to **five stages** that works for both project phases and ad-hoc tasks. Each stage is a separate skill with one responsibility and one artifact. Stages 1-4 (context → validate → resolve → build) are the canonical happy path; Stage 5 (`/plan-test-specs`) is optional and only fires when the build emitted spec placeholders. The stages share the conventions defined below — every stage skill references this document instead of repeating them.
+Planning is a pipeline of **four stages** (context → validate → resolve → build), followed by `/implement`, that works for both project phases and ad-hoc tasks. Each stage is a separate skill with one responsibility and one artifact. Este projeto é só API (sem frontend) e não tem testes automatizados (fora de escopo pelo README): não há inventário de telas nem stage de Test Specs; a verificação é real, via `curl`, registrada no `progress.md`. The stages share the conventions defined below — every stage skill references this document instead of repeating them.
 
 ```
 /research [opcional em task mode]       → docs/decisions/technical-decisions-{slug}.md
@@ -15,7 +15,7 @@ Planning is a pipeline of up to **five stages** that works for both project phas
 /plan-resolve <NN | slug>               → edits decisions doc + context.md + validation.md + library-refs.md
 /plan-validate <NN | slug>              → re-run until status: clean
 /plan-build <NN | slug>                 → docs/{phases|tasks}/{dir}/{name}.md
-/plan-test-specs <NN | slug>                 → <subproject>/specs/<scenario>.plan.md
+/implement <NN | slug>                  → código + progress.md (verificação via curl)
 ```
 
 When the user asks generically to "plan phase NN" or "plan this task", direct them to `/plan-context <arg>` first. Each stage aborts with an explicit next-command when a precondition is missing, so the pipeline self-guides once started.
@@ -47,20 +47,6 @@ Phase and task modes share every artifact shape (`context.md`, `validation.md`, 
 - **plan-validate** — reads `context.md` + the decisions doc, regenerates `validation.md` with issues by category and a `status: clean|dirty` verdict.
 - **plan-resolve** — reads `validation.md`, asks the user (batched), applies decisions to the decisions doc + patches `context.md` + marks issues resolved. Writes `library-refs.md` when a new library is decided.
 - **plan-build** — reads `context.md` (lean) and `library-refs.md`, emits the final `phase-NN-{slug}.md` artifact. Hard-blocks when validation.md is not `clean`.
-- **plan-test-specs** — *(optional, post-build)* reads the plan artifact, derives `<subproject>/specs/<scenario>.plan.md` files for screen-wiring / controller-wiring / cross-layer SIs (in Microsoft spec-driven format). Frontend specs are consumed by `/implement` Step 3a (which loads the `playwright-cli` Skill for Playwright pattern reference, then LLM-authors the `.spec.ts`); backend specs guide LLM-authoring of E2E tests using the backend subproject's testing conventions (no external Skill load at 3a — the `testing-guide-{subproject}` Skill loaded earlier at Step 2 informs what-to-test and best practices per artifact). Skippable when the plan is legacy (no `test_specs_aware: true` frontmatter) or has no SI carrying `**Test Specs:**` field.
-
-## Stage 5 — Test Specs (optional)
-
-Stage 5 is **opt-in** and runs only when the plan satisfies all three triggers:
-
-1. The plan file already exists in the scope dir (Stages 1-4 ran).
-2. The plan frontmatter declares `test_specs_aware: true` (modern build — emitted by `plan-build/phase-a.md` post-migration).
-3. At least one SI carries a `**Test Specs:**` field (i.e. the plan has screen-wiring / controller-wiring / cross-layer SIs that warrant external scenario authoring).
-
-When any trigger fails the skill exits with an actionable message — see `plan-test-specs/SKILL.md` § "Preflight" for the full decision table. Backend-pure phases without server-connected UI legitimately skip this stage; legacy plans (built before this migration) skip it indefinitely without forcing migration.
-
-`/plan-test-specs` is also the **canonical re-stamp pass** after `/plan-build` append-mode (Phase C). C5 refreshes `sources_mtime` on the plan, which makes `mtime(plan) > Last sync(spec)` for every PRESERVED scenario; running `/plan-test-specs` re-stamps `Last sync` per scenario so `/implement`'s preflight does not falsely abort STALE. See `plan-test-specs/SKILL.md` § "Lifecycle states" for details.
-
 ## Directory layout
 
 ```
@@ -68,9 +54,6 @@ docs/
 ├── project-plan.md                          # source for phase capabilities
 ├── decisions/
 │   └── technical-decisions-{slug}.md        # owned by research; mutated by resolve
-├── inventories/
-│   ├── screen-inventory-phase-NN-{slug}.md           # owned by screen-inventory; read-only to plan-*
-│   └── screen-inventory-phase-NN-{slug}.progress.md  # owned by screen-inventory
 ├── phases/
 │   ├── phase-NN-{slug-a}/                  # slice A of phase NN (≥1 per NN; slicing model)
 │   │   ├── context.md                       # owned by plan-context
@@ -84,8 +67,6 @@ docs/
         ├── context.md                       # owned by plan-context
         ├── validation.md                    # owned by plan-validate
         ├── library-refs.md                  # owned by plan-resolve (optional)
-        ├── inventory.md                     # owned by screen-inventory (optional); read-only to plan-*
-        ├── inventory.progress.md            # owned by screen-inventory (optional)
         ├── progress.md                      # owned by implement (optional)
         └── task-{slug}.md                   # owned by plan-build
 ```
@@ -98,7 +79,7 @@ Every stage skill needs the slug for its artifacts. Under the slicing model, **�
 
 ### Phase mode integer arg `NN`
 
-**Use atomic Grep set-arithmetic** — no per-file frontmatter iteration. Tool semantics make set computation complete by construction (Grep cannot silently skip files; it processes the entire input atomically). This is the canonical primitive used across `decisions-reader`, `decisions-detail-reader`, `plan-validate` Check 8, and `plan-build` Gate 9.5 — all of which reference back to this section.
+**Use atomic Grep set-arithmetic** — no per-file frontmatter iteration. Tool semantics make set computation complete by construction (Grep cannot silently skip files; it processes the entire input atomically). This is the canonical primitive used across `decisions-reader`, `decisions-detail-reader`, `plan-validate` Check 7, and `plan-build` Gate 9.5 — all of which reference back to this section.
 
 1. `Grep -l '^scope_type: phase$' docs/decisions/technical-decisions-*.md` with `output_mode: files_with_matches` → set `S_phase` (every phase-scope decisions doc on disk).
 2. `Grep -l '^related_phases:\s*\[(?:[^\]]*[,\s])?{NN}(?=[,\s\]])' docs/decisions/technical-decisions-*.md` with `output_mode: files_with_matches` (line-anchored ripgrep regex; **no `multiline` flag needed** — `^` matches line start in line-by-line mode by default; `{NN}` is the literal integer; trailing lookahead `(?=[,\s\]])` avoids consuming the closing `]`, correctly matching `[NN]` / `[..., NN]` / middle positions and rejecting `[12]` / `[21]` / `[]` for NN=2 — see `decisions-reader.md` for the test verification table). Result: set `S_NN`.
@@ -160,7 +141,6 @@ Populate `sources_mtime` by running `stat -c '%y' <file>` (or `ls -l --time=full
 | Dependency Gaps | `DG-N` | Missing prerequisite from prior phase (phase mode only) |
 | Inherited Constraint Conflicts | `ICC-N` | Current-phase decision conflicts with inherited TD |
 | Unresolved Open Questions | `OQ-N` | Questions surfaced by research or earlier work |
-| UI Coverage Gaps | `UIG-N` | Capability has TD coverage but no covering verb in screen inventory (fires only when `## UI Inventory` is populated) |
 | Missing Capability (cross-slice) | `MC-cross-N` | Phase capability not covered by any slice's `covers_capabilities`. Phase mode only, fires only when ≥2 phase-scope docs per NN. Advisory in plan-validate (does not flip status to dirty); hard-error in plan-build on last slice. |
 | Capability Consistency | `CC-N` | A `covers_capabilities` entry does not match any bullet in `project-plan.md` verbatim. Phase mode only (slicing). Hard-error — flips status to dirty. Surfaced early (before cross-slice advisory) to catch typos and stale bullets. |
 
@@ -203,19 +183,13 @@ Heavy reads (project-plan, globbing all decisions docs, scanning prior phases) a
   - Phase mode pool: `scope_type: ad-hoc` with `related_phases: []` (origin 3 — standalone and task research that would otherwise be invisible to phase mode).
   - Task mode pool: every decisions doc EXCEPT the task's own.
   Returns a ranked shortlist; the caller confirms inclusion via `AskUserQuestion`.
-- `phases-reader` — reads prior phases; returns Conventions to Match AND Inherited TD Details AND **Inherited Deferred Capabilities** (extracted from each prior phase's context.md `## Non-UI / Deferred Capabilities` rows where `Status: deferred`).
+- `phases-reader` — reads prior phases; returns Conventions to Match AND Inherited TD Details.
   - Phase mode: all prior phases (NN-1, NN-2, …).
   - Task mode: the latest completed phase (NN where every `phase-NN-*/progress.md` reports `Status: completed`). Sliced phases count as completed only when ALL slices are done.
 - `plan-reader` — extracts target phase + neighbors from project-plan.md. **Only dispatched in phase mode** (project-plan.md is phase-exclusive).
-- `inventory-digest-reader` — reads the screen inventory file and returns a compact digest for embedding in context.md's `## UI Inventory` section (includes `### UI ↔ Capability Join`, `### Server-connected Components`, `### Open Questions from Inventory` verbatim).
-  - Phase mode: slug-exact lookup at `docs/inventories/screen-inventory-phase-NN-{slug}.md` (no wildcard). Caller must pass `slug` alongside `NN`.
-  - Task mode: reads `docs/tasks/task-{slug}/inventory.md`.
-  - Dispatched **conditionally** — only when the inventory file exists. Absence is handled by the caller via fallback placeholder (not an error).
-  - Task mode additionally consumes inventories from ALL UI-bearing slices of the latest completed phase (aggregated + deduped by component name) and emits `### Inherited UI Components` for cross-phase DS reuse.
-
 Dispatch them **in parallel** via the `Agent` tool with `subagent_type: <name>`. Each subagent returns a compact structured response (table or YAML-like) — the main thread consolidates without loading the raw source files.
 
-**Subagent default mode=phase (Decisão #25).** `phases-reader`, `decisions-reader`, `decisions-detail-reader`, `inventory-digest-reader` treat the absence of `mode` as `mode=phase`. Callers that never pass `mode` (legacy pre-rename dispatches, or any caller exercising phase behavior) continue to work unchanged. Task mode requires the caller to pass `mode=task` explicitly.
+**Subagent default mode=phase (Decisão #25).** `phases-reader`, `decisions-reader`, `decisions-detail-reader` treat the absence of `mode` as `mode=phase`. Callers that never pass `mode` (legacy pre-rename dispatches, or any caller exercising phase behavior) continue to work unchanged. Task mode requires the caller to pass `mode=task` explicitly.
 
 **When to use subagents vs direct reads:**
 
@@ -281,11 +255,7 @@ Across all slices of `NN`, the union of `covers_capabilities` MUST cover every b
 - **`plan-validate`** — advisory (`MC-cross-N`) surfaced early on every slice; suppressed when NN has only 1 slice (monolithic — no gap by construction).
 - **`plan-build`** — hard gate on the **last slice** (the slice whose build would complete all siblings). Aborts if any capability is uncovered.
 
-See `plan-validate/SKILL.md` Check 8 (advisory) and `plan-build/SKILL.md` Gate 9.5 (hard) for the detailed algorithm.
-
-### Sources of UI-scope detection per slice
-
-`screen-inventory/SKILL.md` and `plan-context/SKILL.md` Step 0.5 read `covers_capabilities` (or fall back to phase bullets when omitted) to decide if a slice has UI scope. This replaces the prior phase-level `Affected subprojects` heuristic — UI-bearing status is now a per-slice concept.
+See `plan-validate/SKILL.md` Check 7 (advisory) and `plan-build/SKILL.md` Gate 9.5 (hard) for the detailed algorithm.
 
 ## Shared convention — Artifact frontmatter format
 
@@ -321,11 +291,10 @@ Registered values:
 
 | Value | Owner (writes) | Readers (preflight aborts) | Meaning | Clearance |
 |-------|----------------|----------------------------|---------|-----------|
-| `partial-awaiting-inventory` | `plan-context` Step 0.5 option (a), task mode only | `plan-validate` Step 4.5, `plan-build` Step 3.5 | context.md was written with `## Scope` only so `screen-inventory` can read scope prose; pipeline awaiting `/screen-inventory {slug}` + `/plan-context {slug}` rerun to fully populate | Removed automatically when `/plan-context` rerun overwrites context.md end-to-end |
+| _(nenhum registrado neste projeto)_ | — | — | — | — |
 
 Parsing obligation for readers is documented in each stage's SKILL.md (the preflight step that resolves `kind:` also captures `state:` in the same bounded-frontmatter read). The preflight position of the state-marker check sits immediately after the `kind:` resolution step and before any body read, so partial artifacts are detected early with a dedicated actionable message (not masked by later "section missing" aborts).
 
-_Stage-specific marker: `test_specs_aware: true` is emitted by `plan-build/phase-a.md` and read by `/plan-test-specs` + `/implement` preflight. It is NOT cross-cutting — it does not trigger aborts in any upstream stage and is therefore not registered in the table above. Documented at the owner site (`plan-build/phase-a.md` § "Frontmatter emission rules") rather than here._
 
 Stage-specific fields (`status`, `issue_count`, `issues`, `libs`, …) are documented in each stage's SKILL.md. Never write content to a planning artifact without frontmatter.
 
@@ -340,13 +309,9 @@ Both follow the minimum frontmatter shape above.
 
 **Exception — `library-refs.md`.** This is a scope-agnostic library-docs cache owned by `plan-resolve`, not a planning artifact. It deliberately omits `kind:` / `name:` / `phase:` from its frontmatter (carrying only `libs:` + `sources_mtime:`) so the same file can be byte-copied across phase or task directories when an ad-hoc decisions doc with multiple `related_phases` introduces a shared library. Consumers of `library-refs.md` (only `plan-build`) treat it as content addressable by directory location, not by self-declared identity.
 
-**Exception — `inventory.md` / `screen-inventory-phase-NN-*.md`.** These are owned by `screen-inventory`, not by `plan-*` stages. They carry their own frontmatter schema (`Status: Pending | Validated`, `Date`, `Screens in scope: N`) documented inside `screen-inventory/SKILL.md`. Treated as external source files from the pipeline's perspective — the `inventory-digest-reader` subagent wraps reads; no `plan-*` stage writes them.
-
 ## Conventions inherited from existing phase docs
 
 The format of the final planning artifact — `phase-NN-{slug}.md` or `task-{slug}.md` — (Step Implementations, Technical Specifications, Dependency Map, Deliverables) is established by `docs/phases/phase-01-base-setup/phase-01-base-setup.md`. `plan-build` replicates this format regardless of mode. Cross-phase conventions (Portuguese prose + English identifiers, per-TD traceability via inline backticked refs, SI template structure, etc.) propagate through `context.md`'s `## Inherited Conventions` section: `phases-reader` extracts them from prior phases (reading each phase's `context.md`, with a fallback to a `## Conventions to Match` section in the phase doc for legacy phases that still carry one), and `plan-context` flattens them into the current phase's (or task's) `## Inherited Conventions`. Final artifacts never emit a conventions section themselves — inheritance flows through `context.md`.
-
-When UI is in scope, the same format contract for the final artifact applies: `UI Contracts` and `UI ↔ API Traceability Matrix` subsections in Technical Specifications follow the templates under `.claude/skills/plan-build/templates/tech-specs/` (`ui-contracts.md`, `traceability-matrix.md`). Cross-phase UI conventions (component naming, reuse patterns, routing conventions) propagate through `context.md`'s `## Inherited Conventions` section like any other convention — `phases-reader` extracts them as-is.
 
 ## What lives here vs. in stage skills
 

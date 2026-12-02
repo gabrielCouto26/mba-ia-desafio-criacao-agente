@@ -180,8 +180,8 @@ A. Plan artifacts:
    - docs/tasks/task-<slug>/context.md (1 referência)
 
 B. Código-fonte:
-   - <backend-subproject>/<dependency-manifest> (script Y)
-   - <frontend-subproject>/<dependency-manifest> (script Z)
+   - pyproject.toml (dependência Y)
+   - app/<modulo>.py (constante Z)
 
 C. Tests:
    - nenhum arquivo de teste do projeto referencia o valor antigo.

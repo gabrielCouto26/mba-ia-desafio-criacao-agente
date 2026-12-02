@@ -1,6 +1,6 @@
 # Tech Spec subsection — Events/Messages
 
-Applies when there are queues or async processing. TDs with `Scope: Backend | Cross-layer` that reference messaging (event bus, websockets, SSE, background jobs). Backend-only events use `Backend`; events visible to the frontend use `Cross-layer`.
+Applies when there are queues or async processing. TDs with `Scope: Backend` that reference messaging (event bus, background jobs). Neste projeto (API síncrona) a subseção normalmente não se aplica.
 
 ````markdown
 ### Events/Messages

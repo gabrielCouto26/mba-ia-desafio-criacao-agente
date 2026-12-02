@@ -32,7 +32,7 @@ Detect mode from the argument format using the **unified slug lookup** defined i
 - If the slice's decisions doc has `covers_capabilities` populated → join those bullets.
 - Else (monolithic fallback) → capability bullets from `project-plan.md` for phase `NN`.
 
-**Task mode scope_prose source:** inline prose from user (or `scope_description` from the task's decisions doc if slug match found). See Step 0 for the full source order (including partial-context.md recovery on rerun).
+**Task mode scope_prose source:** inline prose from user (or `scope_description` from the task's decisions doc if slug match found). See Step 0.
 
 ## Input (summary)
 
@@ -75,82 +75,24 @@ Before any heavy work, in order:
 
 `scope_prose` is small — it is passed via the subagent prompt, not written to disk at this point.
 
-### Step 0.5 — UI scope detection and inventory handling
-
-Before the parallel dispatch, determine:
-
-1. **UI scope detected?** Signals by mode:
-   - **Phase mode:** UI signal fires when ANY bullet in the slice's `covers_capabilities` (or, as monolithic fallback when `covers_capabilities` is omitted, ANY phase bullet from `project-plan.md`) matches UI phrasing — `Tela`, `Página`, `Área`, `Login`, `UI` (case-insensitive substring). Note: UI detection now reads the slice's declared capabilities, NOT the phase-level `Affected subprojects:` (which is a neighbor-of-phase concept and doesn't discriminate between slices).
-   - **Task mode:** scope prose mentions `Tela`, `tela`, `page`, `screen`, `componente`, `UI`, a route path (`/signup`, `/upload`, ...); OR an existing decisions doc for the task has TDs with `Scope: Frontend | Cross-layer`.
-2. **If UI scope detected, does the inventory file exist?** Glob the mode-specific path:
-   - Phase mode: `docs/inventories/screen-inventory-phase-NN-{slug}.md` (slug-exact existence check — the slice slug already resolved at preflight; ≥2 matches is structurally impossible under slug-exact lookup).
-   - Task mode: `docs/tasks/task-{slug}/inventory.md` (existence check).
-3. **If UI signal present AND inventory absent** → dispatch `AskUserQuestion` with 4 options:
-   - **(a) Run /screen-inventory {arg} first** — behavior splits by mode to avoid deadlock:
-     - **Phase mode:** clean abort with `"UI scope detected for phase NN but no inventory file found. Run /screen-inventory NN first, then rerun /plan-context NN."`. **No files written.** screen-inventory in phase mode reads scope from `project-plan.md` directly — no prior context.md needed.
-     - **Task mode — bootstrap parcial:** write `docs/tasks/task-{slug}/context.md` containing only:
-       ```yaml
-       ---
-       kind: task
-       name: task-{slug}
-       state: partial-awaiting-inventory
-       sources_mtime: {}
-       ---
-
-       # task-{slug} — Context
-
-       ## Scope
-
-       {scope_prose verbatim}
-       ```
-       Create `docs/tasks/task-{slug}/` via `mkdir -p` first. Then abort with: `"Partial context.md written for task scope (state: partial-awaiting-inventory). Run /screen-inventory {slug} to create inventory, then rerun /plan-context {slug} to complete context.md with UI digest and all subagent-populated sections."`.
-     - **Rationale (mode asymmetry):** phase mode does not need partial write because `project-plan.md` serves as scope source for screen-inventory. Task mode needs it because scope prose only exists in memory at this point; without partial write, deadlock (plan-context needs inventory; screen-inventory needs context.md's `## Scope`).
-   - **(b) Proceed without inventory (UI↔API sync deferred)** — set internal flag `ui_deferred: true`. Continue without dispatching `inventory-digest-reader`. In Step 7 assembly, emit `## UI Inventory` with the single-line placeholder `_No screen inventory — UI↔API sync deferred. Run /screen-inventory {NN | slug} and then rerun /plan-context <arg> to activate UI checks._`. Context.md is written full (no `state: partial-awaiting-inventory` marker — deferred is a valid complete state). **Mode-agnostic:** same behavior in phase and task modes.
-   - **(b') Logic-only — frontend-runtime architectural changes only (no new UI surface)** — set internal flag `ui_logic_only: true`. Continue without dispatching `inventory-digest-reader`. In Step 7 assembly, emit `## UI Inventory` with the logic-only placeholder body:
-     ```
-     _Frontend-runtime only — no screen inventory needed for this phase.
-     Run /screen-inventory <arg> if a UI surface is added in a future revision._
-     ```
-     Context.md is written full (no `state: partial-awaiting-inventory` marker — logic-only is a valid complete state, parallel to deferred). **Use this when:** the phase only introduces FE-runtime architectural-transversal TDs (TanStack Query global setup, React Compiler, Suspense pattern, global cache strategy) and does NOT introduce any new screen. **Mode-agnostic:** same behavior in phase and task modes. **Token-anchor `_Frontend-runtime only —`** is mutually exclusive with the deferred placeholder's `_No screen inventory —` token by construction — `plan-build` Gate 9 inference disambiguates with two independent pattern tests.
-   - **(c) Cancel** → abort `plan-context` with `"Cancelled by user. No files written."`. Clean exit. **Mode-agnostic.**
-4. **If signal present AND inventory present** → dispatch normally; `inventory-digest-reader` is part of the parallel batch.
-5. **If no UI signal** → skip UI handling entirely; no `## UI Inventory` section emitted at all in Step 7.
-
-**Rerun semantics after partial write (task mode only):** when user reruns `/plan-context {slug}` after screen-inventory produced `inventory.md`, this stage detects `state: partial-awaiting-inventory` in the existing context.md frontmatter, treats it as a regular fresh run (overwrite completo), dispatches all subagents including `inventory-digest-reader`, and writes context.md full **without** the state marker. Marker absence signals a complete context.md.
-
-**Promotion path — logic-only → ui-active.** Logic-only is NOT a one-way state. If the user later adds a UI surface to a previously-logic-only phase, the promotion path is: (1) run `/screen-inventory NN` (or `/screen-inventory <slug>`) — creates the inventory file from scratch; (2) rerun `/plan-context NN` (or `<slug>`) — regenerates context.md from scratch per this skill's idempotency invariant (see Hard rules), overwriting the logic-only placeholder with the populated UI digest and flipping `ui_in_scope` from `logic-only` to `true` by Gate 9 inference in the next `/plan-build`. This flip happens **by construction** of the skill's idempotency — no new code paths needed; doc here is purely informational so the reader knows the migration is supported.
-
-**inventory-digest-reader dispatch invariant.** The agent `inventory-digest-reader` is **never** dispatched when the user picked option (b') logic-only. Step 1 dispatch list (below) gates it on `Step 0.5 determined UI scope present AND inventory file exists`; logic-only means user opted out of inventory → file is absent → dispatch is suppressed. The logic-only placeholder is emitted **directly by Step 7** assembly from the in-memory `ui_logic_only` flag, with no intermediation from the agent. This avoids ambiguity about which placeholder the agent would otherwise emit (the agent's legacy fallback when called with no file emits the deferred placeholder, which is the wrong text for logic-only).
-
-**scope_prose recovery on rerun from partial (task mode only).** The Step 0 rule (`scope_prose = user inline prose OR decisions doc scope_description`) is extended with a **third source** for the rerun-from-partial case:
-
-**Task mode scope_prose source order (updated):**
-1. User inline prose from the original invocation arg (if provided).
-2. `scope_description` field from `docs/decisions/technical-decisions-{slug}.md` frontmatter (if decisions doc exists).
-3. **`## Scope` section of an existing partial context.md** — recovered via bounded `Grep -n '^## Scope$' docs/tasks/task-{slug}/context.md` + bounded read to the next `^## ` header (or EOF). **Fires only when**: context.md frontmatter has `state: partial-awaiting-inventory` AND sources (1) and (2) are both absent.
-
-Order is (1) → (2) → (3); first available wins. Rationale: partial context.md's `## Scope` was written verbatim from the first run's captured scope_prose → recovering it on rerun is idempotent (same prose → same outputs modulo the newly-present inventory digest).
-
 ### Step 1 — Dispatch subagents in parallel
 
 Issue all applicable subagent calls in a **single assistant message** with concurrent `Agent` tool uses.
 
-**Phase mode — dispatch 5–6 subagents in parallel:**
+**Phase mode — dispatch 5 subagents in parallel:**
 
 - `subagent_type: plan-reader` (input: `NN`) — extracts phase scope + neighbors from `project-plan.md`.
 - `subagent_type: decisions-reader` (input: `mode=phase`, `identifier={slug}`) — builds the TD index. Pass the slice slug resolved at Preflight (not the raw `NN`); the agent derives `NN` internally from the slice's `related_phases[0]`. The keep filter returns the phase-scope doc matching the slug plus all ad-hoc docs with `NN ∈ related_phases`.
 - `subagent_type: decisions-detail-reader` (input: `mode=phase`, `identifier={slug}`) — extracts `**Recommendation:**` prose + `**Libraries:**` per decided TD of the current slice. Pass the slice slug (not `NN`); same rationale as decisions-reader above.
 - `subagent_type: decisions-correlator` (input: `mode=phase`, `identifier={slug}`, `scope_prose`) — returns ranked shortlist of ad-hoc `related_phases: []` docs semantically relevant to this slice. Pass the slice slug (agent derives `NN` via `related_phases[0]`).
-- `subagent_type: phases-reader` (input: `mode=phase`, `NN`, `slug`, `depends_on_slices=[...]`) — extracts Conventions to Match AND Inherited TD Details AND Inherited Deferred Capabilities (from prior phases). When `depends_on_slices` is non-empty, phases-reader additionally resolves sibling slice `context.md` + `library-refs.md` as inheritance sources (tagged `_(from slice {sibling-slug})_`), applying the maturity gate from `plan-pipeline/SKILL.md` (sibling skipped if any of its TDs is `pending` AND its plan-build artifact is absent).
-- `subagent_type: inventory-digest-reader` (input: `mode=phase`, `NN`, `slug`) — **dispatched only when Step 0.5 determined UI scope present AND inventory file exists**. The agent uses slug-exact lookup at `docs/inventories/screen-inventory-phase-NN-{slug}.md` (no wildcard), so the slice `slug` is required alongside `NN`. Emits `## UI Inventory for Phase NN`.
+- `subagent_type: phases-reader` (input: `mode=phase`, `NN`, `slug`, `depends_on_slices=[...]`) — extracts Conventions to Match AND Inherited TD Details (from prior phases). When `depends_on_slices` is non-empty, phases-reader additionally resolves sibling slice `context.md` + `library-refs.md` as inheritance sources (tagged `_(from slice {sibling-slug})_`), applying the maturity gate from `plan-pipeline/SKILL.md` (sibling skipped if any of its TDs is `pending` AND its plan-build artifact is absent).
 
-**Task mode — dispatch up to 5 subagents in parallel:**
+**Task mode — dispatch up to 4 subagents in parallel:**
 
 - `subagent_type: decisions-reader` (input: `mode=task`, `{slug}`) — only if `docs/decisions/technical-decisions-{slug}.md` exists; otherwise skip (the placeholder output is synthesized locally as `_No TDs._` in `## Decisions Index`).
 - `subagent_type: decisions-detail-reader` (input: `mode=task`, `{slug}`) — only if the task's decisions doc exists; otherwise skip.
 - `subagent_type: decisions-correlator` (input: `mode=task`, `{slug}`, `scope_prose`) — returns ranked shortlist across all decisions docs except the task's own.
 - `subagent_type: phases-reader` (input: `mode=task`) — returns inheritance from the latest completed phase (or placeholder if none).
-- `subagent_type: inventory-digest-reader` (input: `mode=task`, `{slug}`) — **dispatched only when Step 0.5 determined UI scope present AND `docs/tasks/task-{slug}/inventory.md` exists**. Emits `## UI Inventory for Task {slug}`.
 
 `plan-reader` is **not** dispatched in task mode — project-plan.md is phase-exclusive.
 
@@ -181,12 +123,6 @@ This verification is the **secondary defense layer**. The agents' primary defens
 
 **Skip this verification only when:** (a) the agent (decisions-reader or decisions-detail-reader) returned an ERROR line; OR (b) the agent was not dispatched (e.g., task mode where the task's decisions doc does not exist, so decisions-reader / decisions-detail-reader were skipped per Step 1); OR (c) the agent returned the task-sem-research zero-match placeholder (`_No decisions doc for task {slug} (task-sem-research)._` from decisions-reader, or `_No decided TDs (task has no decisions doc yet)._` from decisions-detail-reader) — these short-circuit responses don't carry a trace by contract.
 
-**`inventory-digest-reader` handling:**
-- Subagent returns `## UI Inventory for Phase NN` / `## UI Inventory for Task {slug}` block with `### UI ↔ Capability Join`, `### Server-connected Components`, `### Open Questions from Inventory`, optionally `### Inherited UI Components` (task mode).
-- If subagent returns an ERROR line (e.g., inventory `Status: Pending`, or ≥2 matches in phase mode), abort: `"{verbatim error}. Run /screen-inventory <arg> to validate before running /plan-context <arg>."` (or the canonical consolidate-duplicates message for the multi-match case).
-- If subagent returns the single-line placeholder `_No screen inventory — UI↔API sync deferred._` (because a race condition deleted the file between Step 0.5 detection and dispatch), treat it as if Step 0.5 had determined `ui_deferred: true` — cache the placeholder for Step 7.
-- On successful return, cache the block in memory for assembly in Step 7.
-
 ### Step 3 — Handle subagent errors (phase mode only)
 
 **If a subagent returns an ERROR line**, abort this stage with the error's content verbatim, suffixed by the appropriate next-command. Examples:
@@ -215,12 +151,12 @@ Otherwise, present the shortlist via `AskUserQuestion` (multiSelect):
 
 The confirmed set drives:
 
-- `## Inherited Decisions Detail` — the correlator reads the bodies of confirmed docs (actually: the caller bounded-reads each confirmed doc's `## Decisions Detail`-equivalent content — since decisions docs themselves lack that section, bounded-read the decided TDs and synthesize the **`Recommendation` + optional `Renders in` + `Libraries` + optional `Revisions`** block per TD, same shape as `decisions-detail-reader` would produce). The `**Renders in:**` line is omitted when absent in the source TD (no `—` placeholder), matching `decisions-detail-reader`'s output contract — downstream `plan-build` A2 filter resolves default-by-inference. Without this extraction, TDs surfaced via the correlator would lose the marker in `## Inherited Decisions Detail` and the receiving phase's A2 filter would mis-classify them into the wrong subsection.
+- `## Inherited Decisions Detail` — the correlator reads the bodies of confirmed docs (actually: the caller bounded-reads each confirmed doc's `## Decisions Detail`-equivalent content — since decisions docs themselves lack that section, bounded-read the decided TDs and synthesize the **`Recommendation` + `Libraries` + optional `Revisions`** block per TD, same shape as `decisions-detail-reader` would produce).
 - `sources_mtime` — add one entry per confirmed file.
 
 ### Step 5 — Gather Testing Requirements (when applicable)
 
-For each subproject in scope where a `testing-guide-*` skill exists, use the `Skill` tool to load that skill and read its "Feature Implementation Checklist" or equivalent section. Extract the artifact-type → required-layers table. Keep the read bounded — this is the primary structured read done by the main thread in this stage. The only other main-thread reads are the three narrowly-scoped bounded reads already documented: (1) the capability bullets from `docs/project-plan.md` in Step 0 (phase mode, to compute `scope_prose`), (2) the per-TD `**Recommendation:** + **Libraries:**` fields of each correlator-confirmed doc in Step 4 (to feed `## Inherited Decisions Detail`), and (3) the `## Scope` section of an existing partial context.md (frontmatter `state: partial-awaiting-inventory`) as the 3rd-source fallback for `scope_prose` on rerun-from-partial (task mode only, per Step 0 source order — single bounded grep + slice). One additional metadata-only operation is permitted: (4) `Glob 'docs/decisions/technical-decisions-*.md'` in Step 2 to verify decisions-reader / decisions-detail-reader Filter Trace coverage (no file body read — listing only). No other direct reads or globs are allowed.
+For each subproject in scope where a `testing-guide-*` skill exists, use the `Skill` tool to load that skill and read its "Feature Implementation Checklist" or equivalent section. Extract the artifact-type → required-layers table. Keep the read bounded — this is the primary structured read done by the main thread in this stage. The only other main-thread reads are the two narrowly-scoped bounded reads already documented: (1) the capability bullets from `docs/project-plan.md` in Step 0 (phase mode, to compute `scope_prose`), and (2) the per-TD `**Recommendation:** + **Libraries:**` fields of each correlator-confirmed doc in Step 4 (to feed `## Inherited Decisions Detail`). One additional metadata-only operation is permitted: (3) `Glob 'docs/decisions/technical-decisions-*.md'` in Step 2 to verify decisions-reader / decisions-detail-reader Filter Trace coverage (no file body read — listing only). No other direct reads or globs are allowed.
 
 If no testing guide exists for a subproject in scope, note it in the context.md as `_No testing guide available — layer requirements deferred to implementation._`.
 
@@ -235,7 +171,6 @@ For every file contributing to context.md, run `stat -c '%y' <file>` (or equival
 - Each decisions doc **confirmed by the user via `decisions-correlator`** in step 4 (origin 3 — ad-hoc with `related_phases: []`).
 - Every prior phase's `context.md` referenced by `phases-reader`.
 - Testing guide skill file(s) consumed in step 5 (the `SKILL.md` path).
-- The screen inventory file `docs/inventories/screen-inventory-phase-NN-{slug}.md` (slug-exact path; slug resolved at Preflight) — **only if `inventory-digest-reader` was dispatched** (UI scope detected AND inventory file present).
 - **Sibling slice `library-refs.md`** for every entry in this slice's `depends_on_slices` — one record per `docs/phases/phase-NN-{sibling-slug}/library-refs.md` that exists (skip silently when file absent — sibling may not have been built yet, though the maturity gate in phases-reader typically catches this case first).
 
 **Task mode:**
@@ -243,12 +178,8 @@ For every file contributing to context.md, run `stat -c '%y' <file>` (or equival
 - Each decisions doc **confirmed by the user via `decisions-correlator`** in step 4.
 - The latest completed phase's `context.md` referenced by `phases-reader` — only if `phases-reader` returned non-empty.
 - Testing guide skill file(s) consumed in step 5.
-- The task inventory `docs/tasks/task-{slug}/inventory.md` — only if `inventory-digest-reader` was dispatched.
-- The latest completed phase's inventory file — only if `inventory-digest-reader` returned an `### Inherited UI Components` block (meaning it read that file).
 
 **Never record the full `docs/decisions/` directory.** Only the docs the caller actually consumed (own + correlator-confirmed + phase-owned in phase mode) belong in `sources_mtime`.
-
-**Progress files (`*.progress.md`) never enter `sources_mtime`** — they are transient state owned by `screen-inventory` and `implement`.
 
 ### Step 7 — Assemble `context.md` from subagent outputs + testing guide extract
 
@@ -283,24 +214,7 @@ Use the template in "Output format" below. Each section is populated by one suba
 
 - **Scope in task mode**: `## Scope` body is the `scope_prose` string, verbatim. No `**Phase name:**`, no `**Capabilities**` bullets, no neighbors — just the prose.
 
-- **`inventory-digest-reader` → `## UI Inventory`**: rename heading `## UI Inventory for Phase NN` / `## UI Inventory for Task {slug}` → `## UI Inventory`. **Preserve the `**Source:** \`{path}\``, `**Screens in scope:** N` preamble lines verbatim immediately under the renamed heading** (load-bearing: `plan-build` Step 9 staleness check greps for `**Source:** ` in context.md). Then copy `### UI ↔ Capability Join`, `### Server-connected Components`, and `### Open Questions from Inventory` sub-blocks verbatim. If task mode returned `### Inherited UI Components`, copy it too (no dedupe with current — it is a separate block).
-
-- **If `ui_deferred: true` (from Step 0.5 option (b) OR inventory-digest-reader placeholder)**: emit `## UI Inventory\n\n_No screen inventory — UI↔API sync deferred. Run /screen-inventory {NN | slug} and then rerun /plan-context <arg> to activate UI checks._` No sub-blocks.
-
-- **If `ui_logic_only: true` (from Step 0.5 option (b'))**: emit `## UI Inventory` followed by the logic-only placeholder body verbatim:
-  ```
-  ## UI Inventory
-
-  _Frontend-runtime only — no screen inventory needed for this phase.
-  Run /screen-inventory <arg> if a UI surface is added in a future revision._
-  ```
-  No sub-blocks. **Token-anchor `_Frontend-runtime only —`** is mutually exclusive with the deferred placeholder text by construction; downstream `plan-build` Gate 9 + `plan-validate` body inference disambiguate logic-only vs. deferred via two independent pattern tests.
-
-- **If no UI scope detected (Step 0.5 branch 5)**: omit `## UI Inventory` section entirely — not emitted as empty, not emitted as placeholder.
-
-- **`phases-reader` (Inherited Deferred block) → `## Inherited Deferred Capabilities`**: rename subagent's `## Inherited Deferred Capabilities for Phase NN` / `... for Task` heading to `## Inherited Deferred Capabilities`. Copy rows verbatim. If no prior phase has deferred entries, emit `## Inherited Deferred Capabilities\n\n_No inherited deferred capabilities._`. This section is informational-only; `plan-validate` does NOT fire issues based on unaddressed entries here.
-
-**Section ordering in context.md is mandatory — applies to final context.md only** (partial context.md per Decisão #28 has only frontmatter + `## Scope`):
+**Section ordering in context.md is mandatory:**
 
 1. `# {name} — Context` (where `{name}` is `phase-NN-{slug}` or `task-{slug}`)
 2. `## Scope`
@@ -309,12 +223,9 @@ Use the template in "Output format" below. Each section is populated by one suba
 5. `## Decisions Detail` ← current-scope TDs
 6. `## Inherited Decisions Detail` ← inherited TDs (IMMEDIATELY after `## Decisions Detail`)
 7. `## Inherited Conventions`
-8. `## Inherited Deferred Capabilities` — always emitted in final context.md (phase mode when prior phases exist; task mode when latest completed phase has deferred entries). Placeholder `_No inherited deferred capabilities._` when empty.
-9. `## UI Inventory` — only when UI scope detected (present or explicitly deferred)
-10. `## Non-UI / Deferred Capabilities` — always emitted in final context.md (placeholder `_None._` when empty)
-11. `## Testing Requirements`
+8. `## Testing Requirements`
 
-**Partial context.md shape (per Decisão #28):** frontmatter with `state: partial-awaiting-inventory` + `# {name} — Context` + `## Scope`. No other sections. Downstream aborts via state marker detection before trying to consume missing sections.
+_Projeto sem interface (API apenas): não há seções de UI / inventário de telas / capacidades Non-UI. Context.md legados que ainda tenham `## Inherited Deferred Capabilities` ou `## Non-UI / Deferred Capabilities` são aceitos — downstream ignora essas seções._
 
 ## Output format
 
@@ -415,54 +326,6 @@ _(from phases-reader — compact list; sourced from prior phases in phase mode, 
 - <convention bullet, ≤150 chars> _(from phase MM)_
 - ...
 
-## Inherited Deferred Capabilities
-
-_(from phases-reader — informational-only; plan-validate does NOT fire issues based on unaddressed entries)_
-
-| Capability | Status | Origin phase | Rationale |
-|-----------|--------|--------------|-----------|
-| "Tela de histórico" | deferred | phase-03-my-videos | Escopo reduzido pra entrega inicial |
-
-_(or `_No inherited deferred capabilities._` when empty)_
-
-## UI Inventory
-
-_(from inventory-digest-reader — present only when UI scope detected)_
-
-**Source:** `docs/inventories/screen-inventory-phase-NN-{slug}.md` _(or `docs/tasks/task-{slug}/inventory.md` in task mode)_
-**Screens in scope:** N
-
-### UI ↔ Capability Join
-
-| Screen | Route | Verb | Capability | Covering Component |
-|--------|-------|------|------------|-------------------|
-| ... | ... | ... | ... | ... |
-
-### Server-connected Components
-
-- `{ComponentName}` ({Screen}) — `Reuse?: {path | new}` _(per `screen-inventory/SKILL.md` Output Contract item 4: existing path, OR bare literal `new` for pure-DOM. The third form `<path> (new)` is normalized to bare `new` by `inventory-digest-reader` for Server-connected emissions — see that agent's Procedure step 5.)_
-- ...
-
-### Open Questions from Inventory
-
-_(verbatim bullets from the inventory's `## Open questions` section; ingested by plan-validate as OQ-N)_
-
-- ...
-
-### Inherited UI Components
-
-_(task mode only; omitted when empty)_
-
-- `{ComponentName}` — `Reuse?: {path}` (from phase-MM-{slug}) _(only already-implemented components: real paths with no `(new)` suffix — `inventory-digest-reader` excludes the planned `<path> (new)` form from inheritance per its Procedure step 7.4)_
-
-## Non-UI / Deferred Capabilities
-
-_(always emitted in final context.md; placeholder `_None._` when empty. Omitted in partial context.md per Decisão #28. Read by plan-context/plan-build; write-append by plan-resolve.)_
-
-| Capability | Status | Rationale | TD refs |
-|-----------|--------|-----------|---------|
-| (empty on first assembly — plan-resolve appends rows as user marks capabilities) |
-
 ## Testing Requirements
 
 _(from testing-guide skill(s) loaded in step 4)_
@@ -485,19 +348,15 @@ _Deferred subproject — testing requirements will be defined when the testing-g
 - **Do not detect issues.** Missing decisions, ambiguous capabilities, inherited conflicts — all of these are `plan-validate`'s domain. Context only indexes what exists. Never emit an "Open Questions" section.
 - **Do not copy full TD bodies.** Only `**Recommendation:**` prose + `**Libraries:**` fields — sourced from `decisions-detail-reader` / `phases-reader` inherited block / correlator-confirmed docs — belong in `## Decisions Detail` / `## Inherited Decisions Detail`. `**Context:**`, `**Options:**`, `### Option X:` blocks, Pros/Cons stay on disk in the decisions doc.
 - **Do not read decisions docs or prior phase docs directly** beyond the bounded-read per correlator-confirmed doc (TD headers + bodies limited to Recommendation + Libraries). Subagents own the full indexing reads. The main thread only dispatches them and consumes their output.
-- **Do not ask the user questions** beyond (a) slug confirmation (task mode only), (b) slug-collision disambiguation (task mode only, per Decisão #22), (c) correlated-decisions confirmation (both modes, per step 4), and (d) **inventory-handling confirmation (both modes, per Step 0.5 — dispatched only when UI scope signal is present AND inventory file is absent; offers 4 options: (a) run /screen-inventory first, (b) deferred, (b') logic-only, (c) cancel)**. If something is missing (no phase-scope doc, no phase definition in project-plan.md), abort with the canonical next-command.
+- **Do not ask the user questions** beyond (a) slug confirmation (task mode only), (b) slug-collision disambiguation (task mode only, per Decisão #22), and (c) correlated-decisions confirmation (both modes, per step 4). If something is missing (no phase-scope doc, no phase definition in project-plan.md), abort with the canonical next-command.
 - **In task mode, never invent capability bullets.** `## Scope` is the prose verbatim. There is no capability gate; `## Capability Coverage` is not emitted.
 - **In task mode, `## Capability Coverage` is omitted entirely** — not emitted as empty, not emitted as placeholder.
 - **`sources_mtime` records (Decisão #21):**
   - **Phase mode:** `docs/project-plan.md` + the phase's own decisions doc (via `decisions-reader`) + every ad-hoc doc with `NN ∈ related_phases` + correlator-confirmed origin-3 docs + prior-phase context.md files + testing-guide skill file(s).
   - **Task mode:** the task's own decisions doc (if it exists) + correlator-confirmed docs + the latest completed phase's context.md (if any) + testing-guide skill file(s).
   The full `docs/decisions/` directory listing is never recorded.
-- **Aborts replace writes.** If the stage aborts at any point, `context.md` is not created or modified. The user fixes the cited problem and retries. **Exception (Decisão #28, task mode only):** the Step 0.5 partial-write path intentionally writes a minimal `state: partial-awaiting-inventory` context.md (frontmatter + `## Scope` only) **before** aborting — the only legitimate write-before-abort in this stage. Rationale: screen-inventory in task mode reads `## Scope` from context.md to extract capability mapping; without partial write there would be a deadlock (plan-context needs inventory; screen-inventory needs context.md). Downstream stages detect the `state: partial-awaiting-inventory` marker in preflight and abort with a dedicated message pointing at `/screen-inventory {slug}`.
-- **UI scope signals (Decisão #2).** Detection is automatic from the slice's `covers_capabilities` bullets (or phase bullets as monolithic fallback when `covers_capabilities` is omitted) in phase mode, or scope prose in task mode — UI phrasing matches `Tela`, `Página`, `Área`, `Login`, `UI` (case-insensitive substring). Explicit user override happens only when inventory is absent despite signals (Step 0.5 AskUserQuestion). Never silently skip — always honor the detection.
-- **Inventory file is read-only to this stage.** Never write or edit `docs/inventories/*.md` or `docs/tasks/task-{slug}/inventory.md`. If validation (via `Status: Pending`) detects a pending inventory, abort; never force-regenerate.
-- **`## UI Inventory` section is present-only when applicable.** Four states: omitted (no UI scope), deferred (single-line placeholder), logic-only (multi-line placeholder with `_Frontend-runtime only —` token-anchor), populated (full digest). Deferred and logic-only placeholders are mutually exclusive by token-anchor construction; downstream `plan-build` Gate 9 + `plan-validate` body inference disambiguate them via two independent pattern tests.
-- **`## Non-UI / Deferred Capabilities` is always emitted in context.md regenerated post-integration.** Placeholder `_None._` or single-row empty table when no entries — ensures `plan-resolve` can always locate the section for append. **Legacy context.md (pre-integration) may lack the section** — downstream stages (`plan-resolve` / `plan-build` / `phases-reader`) treat absent section as empty (`_None._` semantics). Partial context.md (Decisão #28, `state: partial-awaiting-inventory`) omits it by design; `plan-resolve` never runs on partial context.md because state marker detection in `plan-validate` preflight aborts before the `status: clean` gate.
-- **Idempotent.** Rerunning `/plan-context <arg>` overwrites `context.md` from scratch (no history preserved here — this is the root artifact; everything else depends on a fresh context). In the rerun-from-partial (task mode) case, the overwrite removes `state: partial-awaiting-inventory` from the frontmatter — the marker is ephemeral.
+- **Aborts replace writes.** If the stage aborts at any point, `context.md` is not created or modified. The user fixes the cited problem and retries.
+- **Idempotent.** Rerunning `/plan-context <arg>` overwrites `context.md` from scratch (no history preserved here — this is the root artifact; everything else depends on a fresh context).
 
 ## Rerun semantics
 

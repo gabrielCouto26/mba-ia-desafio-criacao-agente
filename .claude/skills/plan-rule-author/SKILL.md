@@ -64,7 +64,7 @@ Which dispatch point does this rule belong to?
 Pick by (a) WHEN your rule's inputs exist and (b) WHAT it should do:
 
   1. plan-validate — pre-build coherence check on source-of-truth files (decisions docs,
-     context.md, openapi.json, inventory). Emits IC into validation.md for the user to fix.
+     context.md, openapi.json). Emits IC into validation.md for the user to fix.
        · hard-fail → flips `status: dirty`; /plan-build refuses to run until /plan-resolve closes it.
                      Pick when shipping with the finding present would corrupt downstream work.
        · advisory  → goes to `advisories:`; /plan-build proceeds. Pick when the finding is
@@ -138,7 +138,7 @@ Derive the proposed filename from `DESCRIPTION`:
    - Prefix-to-reuse found → `{matching-prefix}-{distinctive-suffix}.md` (suffix is 1-2 words; distinguishes the new rule from siblings).
    - No prefix-to-reuse → cunhar from scratch: `{domain}-{property}.md` (e.g., DESCRIPTION = "openapi.json has endpoints not mentioned in decisions doc" → `openapi-orphan-endpoints.md` or `openapi-consistency.md`).
 4. **Validate regex** `^[a-z][a-z0-9-]*-[a-z][a-z0-9-]*\.md$` (must have 2+ kebab segments — single-word filenames like `freshness.md` are too opaque). If derived name fails, force a second segment using a distinguishing word from `DESCRIPTION`.
-5. **Validate uniqueness via Glob.** Collision → propose a disambiguator suffix (`-v2`, `-bff`, `-task`, etc.) inline in the rationale and re-validate.
+5. **Validate uniqueness via Glob.** Collision → propose a disambiguator suffix (`-v2`, `-api`, `-task`, etc.) inline in the rationale and re-validate.
 
 Surface the proposal as an inline assistant message:
 
@@ -169,7 +169,7 @@ Qual nome prefere? Forneça em kebab-case (ex.: openapi-consistency).
 Capture the user's next message verbatim. Validate:
 
 - **Regex:** `^[a-z][a-z0-9-]*-[a-z][a-z0-9-]*$` (no `.md` suffix; we add it). Fail → re-ask with the regex error spelled out.
-- **Glob uniqueness** at `docs/rules/{dispatch}/{override}.md`. Collision → re-ask, citing the colliding file and suggesting `{override}-v2` / `{override}-bff` / etc.
+- **Glob uniqueness** at `docs/rules/{dispatch}/{override}.md`. Collision → re-ask, citing the colliding file and suggesting `{override}-v2` / `{override}-api` / etc.
 
 Loop until a valid override accepted, then store as `NAME` (and `PREFIX = NAME.upper()`) and proceed to Step 3.
 

@@ -13,7 +13,7 @@ Read-only subagent. Distills the **candidate pool** of decisions docs (filtered 
 The invoking stage provides three arguments (YAML-like prompt):
 
 - `mode`: `phase` | `task`
-- `identifier`: `{slug}` (kebab-case string) — in both phase and task modes. In phase mode, the slug identifies a specific slice (e.g. `auth-frontend`); the agent derives `NN` by reading the slice's own decisions doc (`docs/decisions/technical-decisions-{slug}.md`) frontmatter and taking `related_phases[0]`.
+- `identifier`: `{slug}` (kebab-case string) — in both phase and task modes. In phase mode, the slug identifies a specific slice (e.g. `fundacao`); the agent derives `NN` by reading the slice's own decisions doc (`docs/decisions/technical-decisions-{slug}.md`) frontmatter and taking `related_phases[0]`.
 - `scope_prose`: string — a compact representation of the current scope used for semantic relevance scoring. **Not** required to equal the final `## Scope` section of `context.md`. In phase mode the caller supplies the slice's `covers_capabilities` bullets joined into a single paragraph (bullet markers replaced by `"; "`), falling back to phase bullets from `project-plan.md` when `covers_capabilities` is omitted. In task mode the caller supplies the user's inline prose (or `scope_description` from the task's own decisions doc if one already exists).
 
 If any input is missing or malformed, abort with: `"decisions-correlator requires mode (phase|task), identifier, and scope_prose."`

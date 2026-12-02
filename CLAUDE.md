@@ -119,13 +119,13 @@ Todo trabalho segue o pipeline de `docs/workflow.md`, executado pelas skills de 
 | 3 | Validar (inconsistências, decisões faltando, gaps) | `/plan-validate` | `validation.md` (status `clean`/`dirty`) |
 | 4 | Resolver pendências e fixar libs | `/plan-resolve` | atualiza decisões/contexto + `library-refs.md` |
 | 5 | Gerar o plano executável | `/plan-build` | `phase-NN-{slug}.md` (SIs + Technical Specs + Dependency Map + Deliverables) |
-| 6 | Specs de teste (opcional) | `/plan-test-specs` | specs de teste |
-| 7 | Implementar passo a passo | `/implement` | código + `progress.md` |
+| 6 | Implementar passo a passo | `/implement` | código + `progress.md` |
+
+As skills foram adaptadas a este projeto (API sem interface, sem testes automatizados): não há inventário de telas, UI Contracts, Frontend Runtime nem stage de Test Specs (`/plan-test-specs` foi removida; o estágio "specs de teste" do `docs/workflow.md` é opcional e não se aplica). TDs usam só `Scope: Backend | Repo-wide`.
 
 - **Quem dispara:** as skills do pipeline têm `disable-model-invocation: true`, ou seja, só o usuário as executa (`/<skill> <arg>`). Quando o próximo passo for um estágio, diga qual comando rodar em vez de reproduzir o estágio à mão.
 - **Loop de validação:** repita `/plan-validate` ↔ `/plan-resolve` até `validation.md` terminar com status `clean`. Só então `/plan-build`. Nunca implemente com `dirty`.
 - **Plano do projeto:** `/research NN` e `/plan-context NN` (modo fase) leem `docs/project-plan.md` (fases `## Fase NN — …` com Capacidades, Stack, Arquitetura Geral). Seções gerais ficam antes das fases.
-- **Gotcha do `/plan-context`:** bullets de Capacidades com "Tela", "Página", "Área", "Login" ou "UI" (substring, sem diferenciar maiúsculas) são tratados como escopo de interface e o estágio aborta pedindo `/screen-inventory`. Este projeto não tem interface: nas Capacidades, escreva "espaço comum" em vez de "área".
 - **Pasta da fase** (`docs/phases/phase-NN-{slug}/`) é o contrato: `context.md`, `validation.md`, `phase-NN-{slug}.md`, `progress.md` e `library-refs.md` quando a fase fixa bibliotecas (aqui: `google-adk`, FastAPI, driver SQLite etc., com versões conferidas via Context7). Tarefas avulsas (modo task) ficam em `docs/tasks/task-{slug}/`.
 - **Testes nos SIs:** testes automatizados estão fora de escopo (README). No `/plan-build`, os SIs usam `**Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_` e trazem os passos de `curl` nos critérios de aceite. No `/implement`, a verificação real (seção 9) é registrada no `progress.md`.
 - **Plano:** organizado em Step Implementations (`SI-NN.1`, `SI-NN.2`, …) com Technical Specifications (Data Model, API Contracts, Authorization Matrix, Error Catalog; Events/Messages só se houver fila/eventos assíncronos), Dependency Map e Deliverables.

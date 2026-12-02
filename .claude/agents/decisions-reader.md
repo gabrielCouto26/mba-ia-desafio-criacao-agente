@@ -45,7 +45,6 @@ If input is missing or malformed, abort with `"decisions-reader requires a slug 
    - `**Scope:**` → one line.
    - `**Capability:**` or `**Trigger:**` → one line.
    - `**Decision:**` → one line. `_[pending]_` means pending; otherwise decided.
-   - `**Renders in:**` (if present) → one line; value is `ui-contracts` or `frontend-runtime`. Absent → emit `—` (default-by-inference is computed downstream by `plan-build` A2 filter, which combines this agent's per-TD output with the phase-level `ui_in_scope` flag established by Gate 9; this agent does NOT resolve defaults — it surfaces the raw source-doc state).
    - `**Libraries:**` (if present) → one line.
    - `<!-- status: superseded-by: ... -->` (if present right after header) → mark superseded.
    - `**Revisions:**` block (if present) → bounded read from the `**Revisions:**` line to the next blank line OR `---` separator OR next `**` field, whichever comes first. From the captured block, extract **only the last bullet** matching `^- (\d{4}-\d{2}-\d{2}) — (.+?)(?:\. Rationale:.*)?$` (most recent entry). Truncate the captured one-liner to ≤80 chars (preserve trailing ellipsis `…` when truncated). Multi-line bullets are collapsed by taking only the first line.
@@ -59,14 +58,13 @@ Output is **three H2 sections**, in order. All three are required in every succe
 ### Section 1 — `## Decisions Index for {Phase NN / slice {slug} | Task {slug}}`
 
 ```
-| Ref | Source | Scope | Topic | Status | Decision | Libraries | Renders in |
-|-----|--------|-------|-------|--------|----------|-----------|------------|
-| {slug}/TD-01 | phase | Backend | <topic, ≤60 chars> | pending | — | — | — |
-| {slug}/TD-02 | phase | Repo-wide | <topic> | decided | B | — | — |
-| other-slug/TD-03 | ad-hoc | Backend | <topic> | decided | A | argon2 | — |
-|     └─ Last revision: 2026-04-27 — Spec file path resolved to nestjs-project/openapi.json | | | | | | | |
-| {slug}/TD-04 | phase | Backend | <topic> | superseded-by other-slug/TD-07 | — | — | — |
-| {slug}/TD-05 | phase | Frontend | <topic> | decided | A | @tanstack/react-query | frontend-runtime |
+| Ref | Source | Scope | Topic | Status | Decision | Libraries |
+|-----|--------|-------|-------|--------|----------|-----------|
+| {slug}/TD-01 | phase | Backend | <topic, ≤60 chars> | pending | — | — |
+| {slug}/TD-02 | phase | Repo-wide | <topic> | decided | B | — |
+| other-slug/TD-03 | ad-hoc | Backend | <topic> | decided | A | aiosqlite |
+|     └─ Last revision: 2026-04-27 — Caminho do banco SQLite movido para estado/ | | | | | | |
+| {slug}/TD-04 | phase | Backend | <topic> | superseded-by other-slug/TD-07 | — | — |
 ```
 
 - **Ref** — `{slug}/TD-NN`; slug = filename minus `technical-decisions-` prefix and `.md` suffix.
@@ -75,17 +73,14 @@ Output is **three H2 sections**, in order. All three are required in every succe
 - **Status** — `pending` | `decided` | `superseded-by <ref>`.
 - **Decision** — option letter or short name; `—` if pending/superseded.
 - **Libraries** — comma-separated `**Libraries:**` content; `—` if absent.
-- **Renders in** — value of `**Renders in:**` (one of `ui-contracts` | `frontend-runtime`); `—` when the field is absent in the source TD. Default-by-inference is resolved downstream in `plan-build` A2 filter (which reads this column AND the phase-level `ui_in_scope` flag established by Gate 9), NOT by this agent — this agent surfaces the raw source-doc state only.
-
-**Backwards-compat — column omission.** When the kept set is non-empty AND **every** TD's `Renders in` value is `—` (no TD in scope has the field set explicitly), the `Renders in` column MAY be omitted from the rendered table to preserve compactness of legacy output. Downstream consumers parse by column header name, not by position, so both 7-column (legacy) and 8-column (extended) tables are accepted. When the kept set has ≥1 TD with an explicit value, the column MUST be rendered.
 
 **Revisions annotation row.** When a TD has a non-empty `**Revisions:**` block (per Procedure step 6), emit an extra table row immediately below the TD's row with the format:
 
 ```
-|     └─ Last revision: YYYY-MM-DD — <one-liner truncated to 80 chars> | | | | | | | |
+|     └─ Last revision: YYYY-MM-DD — <one-liner truncated to 80 chars> | | | | | | |
 ```
 
-The `Ref` cell starts with 4 spaces of indentation followed by `└─ Last revision:` and the annotation; remaining cells are empty. The number of empty cells matches the rendered column count (6 when `Renders in` is omitted; 7 when present). Markdown table renderers handle empty cells gracefully. TDs without a Revisions block emit no annotation row (no placeholder). Only the most recent revision is surfaced; full history is the `decisions-detail-reader`'s job.
+The `Ref` cell starts with 4 spaces of indentation followed by `└─ Last revision:` and the annotation; remaining cells are empty. The remaining 6 cells are empty. Markdown table renderers handle empty cells gracefully. TDs without a Revisions block emit no annotation row (no placeholder). Only the most recent revision is surfaced; full history is the `decisions-detail-reader`'s job.
 
 Ordering: phase-scope doc first (its TDs in on-disk order), then ad-hoc docs (each doc's TDs in on-disk order).
 
@@ -108,9 +103,9 @@ Globbed T={T} candidates from `docs/decisions/*.md`. Per-file decisions:
 | File | scope_type | related_phases | Decision | Reason |
 |------|-----------|----------------|----------|--------|
 | technical-decisions-auth-backend.md | phase | [2] | kept | phase rule: filename-slug == identifier |
-| technical-decisions-auth-frontend.md | ? | ? | dropped | phase rule: filename-slug != identifier; ad-hoc rule: not in S_adhoc |
+| technical-decisions-agente-api.md | ? | ? | dropped | phase rule: filename-slug != identifier; ad-hoc rule: not in S_adhoc |
 | technical-decisions-channel-autocreation.md | ad-hoc | [2] | kept | ad-hoc rule: in S_adhoc ∩ S_NN |
-| technical-decisions-frontend-testing-config.md | ? | ? | dropped | ad-hoc rule: not in S_NN |
+| technical-decisions-restauracao-dados.md | ? | ? | dropped | ad-hoc rule: not in S_NN |
 ```
 
 - The first line after the heading must be `Globbed T={T} candidates from \`docs/decisions/*.md\`. Per-file decisions:` with `{T}` substituted.

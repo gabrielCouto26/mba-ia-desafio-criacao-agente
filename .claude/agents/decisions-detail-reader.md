@@ -57,7 +57,6 @@ If input is missing or malformed, abort with `"decisions-detail-reader requires 
 
      **Do NOT strip when no Option-X token is present (just a bolded name):**
      - `**Recommendation:** **Argon2id** — For a greenfield…` → keep verbatim (no `Option X` token to strip).
-   - **Renders in marker (optional).** Locate `**Renders in:**`; take value verbatim (`ui-contracts` or `frontend-runtime`). If absent, **omit the line entirely** from output (no placeholder, no `—`) — downstream `plan-build` A2 filter computes default-by-inference; absence is semantically meaningful (caller infers from `ui_in_scope`).
    - **Libraries.** Locate `**Libraries:**`; take value verbatim. If absent, emit `**Libraries:** —`.
    - **Revisions block (optional).** Locate `**Revisions:**` line. If present, capture all bullet lines that follow (each `- YYYY-MM-DD — …` entry, including indented continuation lines for multi-line bullets) until the next blank line OR `---` separator OR next `**` field, whichever comes first. Preserve chronological order as written on disk (earliest first). If `**Revisions:**` is absent, omit the block entirely from output (no placeholder).
 
@@ -88,17 +87,11 @@ Output is **two H2 sections**, in order. Both required in every successful respo
 **Revisions:**
 - 2026-04-27 — Spec file path resolved to `nestjs-project/openapi.json` (previously ambiguous). Rationale: producing subproject owns its generated artifact.
 - 2026-05-12 — Bumped argon2 memory cost to 64MiB. Rationale: OWASP 2026 update.
-
-### {slug}/TD-04
-
-**Recommendation:** Adopt TanStack Query v5 globally as the data-fetching abstraction.
-**Renders in:** frontend-runtime
-**Libraries:** @tanstack/react-query
 ```
 
 - **Ref** — `{slug}/TD-NN`; slug = filename minus `technical-decisions-` prefix and `.md` suffix.
 - **Ordering** — phase-scope doc first (its TDs in on-disk order), then ad-hoc docs (each doc's TDs in on-disk order). Matches `decisions-reader` ordering.
-- **Field order per TD** — `Recommendation` → `Renders in` (when present in source) → `Libraries` → `Revisions` (when block exists). The `Renders in` line is **omitted entirely** when `**Renders in:**` is absent from the source TD (no `—` placeholder; absence carries semantic meaning consumed downstream by `plan-build` A2 filter as default-by-inference). The Revisions block is **omitted entirely** when `**Revisions:**` is absent from the source TD; no `_None_` placeholder. **Source-position alignment:** the rendered field order matches the canonical TD body source order (`Recommendation → Decision → Renders in → Libraries → Revisions`) minus the `Decision` field which this agent does not emit. This avoids any cognitive friction or rearrangement during read+emit.
+- **Field order per TD** — `Recommendation` → `Libraries` → `Revisions` (when block exists). The Revisions block is **omitted entirely** when `**Revisions:**` is absent from the source TD; no `_None_` placeholder. The rendered field order matches the canonical TD body source order (`Recommendation → Decision → Libraries → Revisions`) minus the `Decision` field which this agent does not emit.
 - **Pending/superseded TDs** — omitted silently. No placeholder row.
 - **All TDs pending/superseded** — emit `_No decided TDs yet._` under the heading.
 
@@ -112,9 +105,9 @@ Globbed T={T} candidates from `docs/decisions/*.md`. Per-file decisions:
 | File | scope_type | related_phases | Decision | Reason |
 |------|-----------|----------------|----------|--------|
 | technical-decisions-auth-backend.md | phase | [2] | kept | phase rule: filename-slug == identifier |
-| technical-decisions-auth-frontend.md | ? | ? | dropped | phase rule: filename-slug != identifier; ad-hoc rule: not in S_adhoc |
+| technical-decisions-agente-api.md | ? | ? | dropped | phase rule: filename-slug != identifier; ad-hoc rule: not in S_adhoc |
 | technical-decisions-channel-autocreation.md | ad-hoc | [2] | kept | ad-hoc rule: in S_adhoc ∩ S_NN |
-| technical-decisions-frontend-testing-config.md | ? | ? | dropped | ad-hoc rule: not in S_NN |
+| technical-decisions-restauracao-dados.md | ? | ? | dropped | ad-hoc rule: not in S_NN |
 ```
 
 - First line after heading: `Globbed T={T} candidates from \`docs/decisions/*.md\`. Per-file decisions:` with `{T}` substituted.
