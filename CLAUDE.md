@@ -106,16 +106,42 @@ Porta `8000`, JSON. Rotas com `{session_id}` → `404` se a sessão não existe.
 - Código simples e legível (projeto didático), mas sem atalhos nas garantias. Evite abstração desnecessária e funcionalidades fora de escopo.
 - Verifique de verdade: rode a API e exercite os passos do avaliador com `curl` (inclusive reinício com Ctrl+C e a disputa simultânea com dois `curl ... &`). Não declare "pronto" sem ter executado.
 - Se algo exigir chave Gemini real e ela não existir no ambiente, diga isso em vez de simular sucesso.
-- Commits só quando o usuário pedir; `git push` segue a seção 11 (somente com pedido explícito). Entrega final: fork público, tudo na branch `main` (commitar direto na `main` é aceito neste projeto).
+- Commits só quando o usuário pedir; `git push` segue a seção 12 (somente com pedido explícito). Entrega final: fork público, tudo na branch `main` (commitar direto na `main` é aceito neste projeto).
 
-## 10. Definition of Done (checklist final)
+## 10. Workflow de desenvolvimento (obrigatório)
+
+Todo trabalho segue o pipeline de `docs/workflow.md`, executado pelas skills de `.claude/skills/`. Não pule estágios nem implemente fora de um plano com validação `clean`.
+
+| # | Estágio | Skill | Artefato |
+|---|---------|-------|----------|
+| 1 | Pesquisar opções e decidir o caminho técnico | `/research` | `docs/decisions/technical-decisions-{slug}.md` |
+| 2 | Consolidar o contexto da fase | `/plan-context` | `docs/phases/phase-NN-{slug}/context.md` |
+| 3 | Validar (inconsistências, decisões faltando, gaps) | `/plan-validate` | `validation.md` (status `clean`/`dirty`) |
+| 4 | Resolver pendências e fixar libs | `/plan-resolve` | atualiza decisões/contexto + `library-refs.md` |
+| 5 | Gerar o plano executável | `/plan-build` | `phase-NN-{slug}.md` (SIs + Technical Specs + Dependency Map + Deliverables) |
+| 6 | Specs de teste (opcional) | `/plan-test-specs` | specs de teste |
+| 7 | Implementar passo a passo | `/implement` | código + `progress.md` |
+
+- **Quem dispara:** as skills do pipeline têm `disable-model-invocation: true`, ou seja, só o usuário as executa (`/<skill> <arg>`). Quando o próximo passo for um estágio, diga qual comando rodar em vez de reproduzir o estágio à mão.
+- **Loop de validação:** repita `/plan-validate` ↔ `/plan-resolve` até `validation.md` terminar com status `clean`. Só então `/plan-build`. Nunca implemente com `dirty`.
+- **Pré-requisito:** `/research NN` e `/plan-context NN` (modo fase) leem `docs/project-plan.md` (fases com capacidades, Stack, Arquitetura Geral). Ele ainda não existe: crie-o a partir do README antes da primeira fase, ou use o modo ad-hoc/task.
+- **Pasta da fase** (`docs/phases/phase-NN-{slug}/`) é o contrato: `context.md`, `validation.md`, `phase-NN-{slug}.md`, `progress.md` e `library-refs.md` quando a fase fixa bibliotecas (aqui: `google-adk`, FastAPI, driver SQLite etc., com versões conferidas via Context7). Tarefas avulsas (modo task) ficam em `docs/tasks/task-{slug}/`.
+- **Testes nos SIs:** testes automatizados estão fora de escopo (README). No `/plan-build`, os SIs usam `**Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_` e trazem os passos de `curl` nos critérios de aceite. No `/implement`, a verificação real (seção 9) é registrada no `progress.md`.
+- **Plano:** organizado em Step Implementations (`SI-NN.1`, `SI-NN.2`, …) com Technical Specifications (Data Model, API Contracts, Authorization Matrix, Error Catalog; Events/Messages só se houver fila/eventos assíncronos), Dependency Map e Deliverables.
+- **Sub-agents** de `.claude/agents/` são usados pelas skills por baixo dos panos: não os invoque diretamente.
+- **Auxiliares:** `/plan-pipeline` (visão geral do pipeline), `/decide` (triagem de decisão em texto livre: revisar, substituir ou criar TD), `/plan-rule-author` (regras customizadas de validate/build/resolve), `/claude-md-improver`. `plan-phase` e `implement-phase` não fazem parte do pipeline de `docs/workflow.md`: prefira `/plan-build` e `/implement`.
+- **README continua acima de tudo:** cada estágio relê as seções relevantes do README; G1–G5, regras de negócio e contrato da API precisam aparecer nas decisões, na validação e no plano. Concluir um SI não dispensa a verificação real com `curl` (seção 9).
+- Referência de formato: os templates das próprias skills (ex.: `.claude/skills/plan-build/templates/`).
+
+## 11. Definition of Done (checklist final)
 
 - [ ] `uv sync --locked` ok; ADK fixado com versão exata (série 2, ≥ 2.2.0); `uv.lock` versionado
 - [ ] `git diff --stat dados/` vazio; `.env` não versionado; `.env.example` com os nomes das variáveis
 - [ ] Garantias G1 a G5 e contrato da API (seções 4 e 5) exercitados com `curl`, incluindo reinício e disputa simultânea
 - [ ] README final com **Arquitetura**, **Garantias** (arquivos/trechos reais) e **Como rodar**
+- [ ] Artefatos de cada fase completos em `docs/phases/phase-NN-{slug}/` (`validation.md` com status `clean`, `progress.md` atualizado)
 
-## 11. Comandos perigosos (restrições)
+## 12. Comandos perigosos (restrições)
 
 **Nunca execute sem pedido explícito e específico do usuário nesta conversa** (aprovação anterior não vale para o próximo uso):
 
