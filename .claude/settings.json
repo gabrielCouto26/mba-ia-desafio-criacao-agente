@@ -11,6 +11,43 @@
       }
     ]
   },
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf:*)",
+      "Bash(rm -r:*)",
+      "Bash(git push:*)",
+      "Bash(git rebase:*)",
+      "Bash(git reset:*)",
+      "Bash(git commit --amend:*)",
+      "Bash(git clean:*)",
+      "Bash(git restore:*)",
+      "Bash(git checkout --:*)",
+      "Bash(git branch -D:*)",
+      "Bash(git stash drop:*)",
+      "Bash(git stash clear:*)",
+      "Bash(git filter-branch:*)",
+      "Bash(git filter-repo:*)",
+      "Bash(git reflog expire:*)",
+      "Bash(git gc --prune:*)",
+      "Bash(git add -f:*)",
+      "Bash(git add .env:*)",
+      "Bash(sudo:*)",
+      "Bash(shred:*)",
+      "Bash(dd:*)",
+      "Bash(mkfs:*)",
+      "Bash(chmod -R:*)",
+      "Bash(chown -R:*)",
+      "Bash(curl * | sh:*)",
+      "Bash(curl * | bash:*)",
+      "Bash(pip install:*)",
+      "Bash(uv pip install:*)",
+      "Bash(printenv:*)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./dados/**)",
+      "Write(./dados/**)"
+    ]
+  },
   "enabledPlugins": {
     "figma@claude-plugins-official": true
   },
