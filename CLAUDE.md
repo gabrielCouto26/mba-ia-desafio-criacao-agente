@@ -95,9 +95,9 @@ Porta `8000`, JSON. Rotas com `{session_id}` → `404` se a sessão não existe.
 ## 8. Comandos (preencher e manter sincronizado com o README final)
 
 - Instalar: `uv sync`
-- Subir a API: _a definir_ (deve escutar em `http://localhost:8000`)
-- Restaurar dados iniciais: _a definir_ (volta reservas e visitantes ao estado de `dados/`)
-- Serviços externos (se houver): _a definir_, com um comando documentado
+- Subir a API: `uv run aurora-api` (escuta em `http://localhost:8000`; cria o schema do SQLite em `estado/`, sem semear dados)
+- Restaurar dados iniciais: `uv run aurora-restaurar` (volta reservas e visitantes ao estado de `dados/`; o contador de código nunca diminui; não toca nas sessões)
+- Serviços externos: nenhum (SQLite em arquivo, `estado/`, ignorado pelo Git)
 - Execução sempre com `uv run ...`; adicione dependências com `uv add` (mantém `uv.lock` atualizado). Valide o clone limpo com `uv sync --locked`.
 
 ## 9. Como trabalhar

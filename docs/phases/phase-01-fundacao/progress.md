@@ -1,7 +1,7 @@
 # phase-01-fundacao — Progress
 
 **Status:** in_progress
-**SIs:** 4/5 completed
+**SIs:** 5/5 completed
 
 ### SI-01.1 — Inicializar o projeto uv e a configuração
 - **Status:** completed
@@ -40,6 +40,10 @@
   - Estado final do `estado/condominio.db`: restaurado, com contador em 4828 (as reservas de teste não voltam, mas o contador não diminui, como previsto).
 
 ### SI-01.5 — Expor as rotas de verificação e o comando de subida
-- **Status:** pending
-- **Tests:** no checks yet
-- **Observations:** none
+- **Status:** completed
+- **Tests:** curl: 5/5 ACs ok
+- **Observations:**
+  - Criado `src/aurora/api.py` (`app`, `Reserva`, `Visitante`, as duas rotas com `def`, `main()` com `carregar_env` + `criar_schema` + `uvicorn.run` em `127.0.0.1:8000`). Seção 8 do `CLAUDE.md` preenchida (`uv run aurora-api`, `uv run aurora-restaurar`, serviços externos: nenhum).
+  - Verificado com a API no ar: `101/reservas` → `[{"codigo":"RSV-1377","area":"quadra","data":"2030-03-09"}] 200`; `302/visitantes` → `[{"nome":"Marina Duarte","data":"2030-03-16"}] 200`; apto `999` → `[] 200` nas duas rotas; após cancelar `RSV-1377` e criar `RSV-4828`, só a nova aparece, só com `codigo`/`area`/`data`.
+  - G3 dos dados: Ctrl+C (SIGINT) encerrou sem traceback; subir de novo sem restaurar devolveu a mesma lista e o próximo código foi `RSV-4829` (não repetiu). Processos da API encerrados (porta 8000 livre).
+  - Estado final: `uv run aurora-restaurar` rodado depois dos testes; contador segue acima de 4829.
