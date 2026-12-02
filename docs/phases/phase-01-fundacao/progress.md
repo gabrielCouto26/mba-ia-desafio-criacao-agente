@@ -1,6 +1,6 @@
 # phase-01-fundacao — Progress
 
-**Status:** in_progress
+**Status:** completed
 **SIs:** 5/5 completed
 
 ### SI-01.1 — Inicializar o projeto uv e a configuração
@@ -47,3 +47,14 @@
   - Verificado com a API no ar: `101/reservas` → `[{"codigo":"RSV-1377","area":"quadra","data":"2030-03-09"}] 200`; `302/visitantes` → `[{"nome":"Marina Duarte","data":"2030-03-16"}] 200`; apto `999` → `[] 200` nas duas rotas; após cancelar `RSV-1377` e criar `RSV-4828`, só a nova aparece, só com `codigo`/`area`/`data`.
   - G3 dos dados: Ctrl+C (SIGINT) encerrou sem traceback; subir de novo sem restaurar devolveu a mesma lista e o próximo código foi `RSV-4829` (não repetiu). Processos da API encerrados (porta 8000 livre).
   - Estado final: `uv run aurora-restaurar` rodado depois dos testes; contador segue acima de 4829.
+
+### Final verification
+- **Status:** completed
+- **Observations:**
+  - `uv sync --locked` ok; `google-adk==2.15.1` no `pyproject.toml`; `git diff --stat dados/` vazio; `.env` e `estado/` ignorados e não rastreados; `.env.example` rastreado.
+  - `.env.example` conferido pelo usuário (`cat` na raiz): contém só `GOOGLE_API_KEY=` e `GOOGLE_GENAI_USE_ENTERPRISE=`, sem valores (a leitura direta por mim é negada por regra de permissão em `.env*`).
+  - Clone limpo (`git clone` no scratchpad, commit `b8222ed`): `uv sync --locked`, `uv run aurora-restaurar` (cria `estado/`) e `uv run aurora-api` ok; `101/reservas` e `302/visitantes` corretos; Ctrl+C sem traceback.
+  - G5 (base): dois processos `criar_reserva` simultâneos na mesma área/data → um `ok`, outro `RESERVA_OCUPADA`, sem exceção.
+  - G3 (dados e contador): cancelar + autorizar visitante, reiniciar a API sem restaurar → listas idênticas; códigos emitidos `RSV-4830` (cancelado) e `RSV-4831`, todos únicos, sem repetir os iniciais. Nenhum traceback nos logs da API.
+  - Fora desta fase (sem chave/Fases 02+): rotas de sessão, G1, G2 por eventos, G4; passos 2–14 do avaliador não se aplicam ainda.
+  - Estado final: `uv run aurora-restaurar` rodado; API encerrada; diretório de clone de teste fica no scratchpad.
