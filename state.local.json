@@ -1,0 +1,151 @@
+{
+  "projectState": {
+    "projectName": "Residencial Aurora — Assistente virtual do condomínio (MBA, Google ADK)",
+    "lastUpdate": "2026-12-08",
+    "branch": "main",
+    "overview": "Projeto de MBA (não vai para produção): API FastAPI que expõe um agente principal + especialistas (Google ADK série 2, google-adk==2.15.1) para reservas de áreas comuns e autorização de visitantes de um condomínio fictício. O README.md é a fonte da verdade (requisitos, contrato de API, garantias G1-G5). O trabalho segue um pipeline de planejamento próprio (docs/workflow.md + skills em .claude/skills/): research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement, organizado em fases (docs/project-plan.md). Fase 01 (fundação: armazenamento SQLite, rotas de verificação, restauração) está implementada e verificada. Fase 02 (sessões persistidas + agentes de reservas/visitantes) tem decisões técnicas fechadas, validação clean e plano executável (phase-02-sessoes-agentes.md, gerado por /plan-build), mas ainda sem implementação.",
+    "importantDocumentationFiles": [
+      {
+        "path": "README.md",
+        "purpose": "Enunciado do desafio e fonte da verdade: regras de negócio, garantias G1-G5, contrato exato da API, fluxo do avaliador (15 passos) e critérios de aceite. Qualquer trabalho precisa ser validado contra ele."
+      },
+      {
+        "path": "CLAUDE.md",
+        "purpose": "Resumo operacional do projeto: princípios, stack, garantias, contrato da API, workflow de desenvolvimento obrigatório (pipeline de skills), Definition of Done e comandos perigosos restritos."
+      },
+      {
+        "path": "docs/project-plan.md",
+        "purpose": "Plano geral do projeto dividido em 5 fases (Fundação, Sessões/Agentes, Confirmação, Regulamento, Entrega), com capacidades, stack e arquitetura geral de cada fase."
+      },
+      {
+        "path": "docs/workflow.md",
+        "purpose": "Descreve o pipeline de estágios (research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement) que toda fase/tarefa deve seguir."
+      },
+      {
+        "path": "docs/decisions/technical-decisions-fundacao.md",
+        "purpose": "TDs decididas da Fase 01: driver SQLite, schema, local das sessões, estrutura de agentes, etc. (herdadas pelas fases seguintes)."
+      },
+      {
+        "path": "docs/decisions/technical-decisions-http-erros-concorrencia.md",
+        "purpose": "TDs sobre tratamento de erros HTTP e concorrência (ex.: 404 via HTTPException, ARMAZENAMENTO_OCUPADO)."
+      },
+      {
+        "path": "docs/decisions/technical-decisions-sessoes-agentes.md",
+        "purpose": "TDs da Fase 02 (status: decided): topologia dos agentes (TD-01, Option B escolhida — sub_agents em modo single_turn), serviço de sessões, contrato das tools, modelos Gemini por agente, tratamento de falha do modelo (TD-10). Inclui experimento de validação com LLM roteirizado sobre retomada de confirmação em cada topologia — referência central para a Fase 03 (G1)."
+      },
+      {
+        "path": "docs/phases/phase-01-fundacao/progress.md",
+        "purpose": "Registro SI a SI da Fase 01, com verificação real via curl de cada critério de aceite (já completed)."
+      },
+      {
+        "path": "docs/phases/phase-02-sessoes-agentes/context.md",
+        "purpose": "Contexto consolidado da Fase 02 (passo 2 do pipeline)."
+      },
+      {
+        "path": "docs/phases/phase-02-sessoes-agentes/validation.md",
+        "purpose": "Validação da Fase 02: status clean (sem pendências AMB/MD/OQ em aberto); histórico de ambiguidades resolvidas por TDs. Pré-requisito para rodar /plan-build."
+      },
+      {
+        "path": "dados/regulamento.md",
+        "purpose": "Regulamento do condomínio (estado inicial imutável em dados/); será consultado por tool de busca na Fase 04 (G4), nunca carregado inteiro."
+      },
+      {
+        "path": "dados/apartamentos.json / areas.json / reservas.json / visitantes.json",
+        "purpose": "Estado inicial imutável (dados/) usado pelo comando de restauração; não deve ser alterado por commits de código."
+      },
+      {
+        "path": "docs/phases/phase-02-sessoes-agentes/phase-02-sessoes-agentes.md",
+        "purpose": "Plano executável da Fase 02 (SIs, Technical Specs, Dependency Map, Deliverables). Guia direto do /implement."
+      }
+    ],
+    "implementedFeatures": [
+      {
+        "name": "Armazenamento SQLite (estado/condominio.db)",
+        "summary": "Camada síncrona sqlite3 com WAL, timeout=5.0, BEGIN IMMEDIATE para escrita atômica; schema e operações de reservas/visitantes com UNIQUE para evitar reserva duplicada na mesma área/data (G5); ResultadoReserva(ok, codigo, motivo) sem expor dados de outro apartamento.",
+        "mainFiles": [
+          "src/aurora/armazenamento.py",
+          "src/aurora/config.py"
+        ],
+        "notes": "Contador de código de reserva (RSV-xxxx) persistido, nunca reinicia nem repete, mesmo após cancelamento ou restart (G3). Separado de dados/ (imutável) e de estado/sessoes.db (planejado para a Fase 02)."
+      },
+      {
+        "name": "Comando de restauração (aurora-restaurar)",
+        "summary": "Recarrega reservas/visitantes a partir de dados/ numa única transação, sem tocar sessões; contador nunca diminui.",
+        "mainFiles": [
+          "src/aurora/restaurar.py"
+        ],
+        "notes": "Verificado em clone limpo e após sujar o estado; falha de lock imprime mensagem e sai com código 1 sem traceback."
+      },
+      {
+        "name": "API FastAPI — rotas de verificação e subida",
+        "summary": "GET /apartamentos/{apto}/reservas e /visitantes implementados, lendo direto do armazenamento (sem passar pelo modelo), devolvendo só codigo/area/data ou nome/data. Comando aurora-api sobe uvicorn em 127.0.0.1:8000 e cria o schema sem semear dados.",
+        "mainFiles": [
+          "src/aurora/api.py"
+        ],
+        "notes": "G3 confirmado: reinício (Ctrl+C) sem restaurar preserva reservas/visitantes e o contador de código."
+      },
+      {
+        "name": "Planejamento da Fase 02 (decisões + plano, sem código ainda)",
+        "summary": "TDs fechadas: topologia Option B (sub_agents modo single_turn, especialistas reservas/visitantes acionados como tool pelo principal) validada por experimento com LLM roteirizado contra retomada de confirmação após reinício; serviço de sessões, contrato das tools (apartamento via state da sessão, nunca escolhido pelo modelo), serialização de eventos (model_dump do api_server do ADK), tratamento de falha do Gemini (retry + plugin on_model_error_callback).",
+        "mainFiles": [
+          "docs/decisions/technical-decisions-sessoes-agentes.md",
+          "docs/phases/phase-02-sessoes-agentes/context.md",
+          "docs/phases/phase-02-sessoes-agentes/validation.md",
+          "docs/phases/phase-02-sessoes-agentes/phase-02-sessoes-agentes.md"
+        ],
+        "notes": "validation.md clean e plano gerado por /plan-build 02. Nenhum agente, tool de reserva/visitante ou rota de sessão implementado ainda; src/aurora/ só tem os arquivos da Fase 01."
+      }
+    ],
+    "whereDevelopmentStopped": {
+      "inProgress": "Fase 02: decisões, validação (clean) e plano executável (/plan-build) concluídos; arquivos ainda não commitados (docs/phases/phase-02-sessoes-agentes/ e TDs). Próximo: implementar.",
+      "nextSteps": [
+        "Rodar /implement 02 seguindo docs/phases/phase-02-sessoes-agentes/phase-02-sessoes-agentes.md (SI-02.1 em diante), registrando progress.md",
+        "Verificar com curl as garantias G2 (apartamento fixo da sessão, sem fuga em eventos) e G3 (persistência de sessões) já nesta fase, conforme CLAUDE.md §9",
+        "Fases seguintes (03 confirmação/G1, 04 regulamento/G4, 05 entrega final) só depois de 02 concluída e verificada"
+      ],
+      "pendingTechnicalDebts": [
+        "Mecanismo de confirmação (G1) e seu routing para o agente que pediu a confirmação: decisão de topologia já valida isso experimentalmente, mas a implementação real com Gemini fica para a Fase 03",
+        "Tool de busca no regulamento (G4) ainda não existe — planejada para a Fase 04",
+        "README final (Arquitetura/Garantias/Como rodar) só na entrega (Fase 05), substituindo o README atual (enunciado)"
+      ]
+    },
+    "endpointsAndAPIs": {
+      "implemented": [
+        "GET /apartamentos/{apto}/reservas",
+        "GET /apartamentos/{apto}/visitantes"
+      ],
+      "notImplemented": [
+        "POST /sessoes",
+        "POST /sessoes/{id}/mensagens",
+        "POST /sessoes/{id}/confirmacoes",
+        "GET /sessoes/{id}/eventos"
+      ]
+    },
+    "relevantFileStructure": [
+      "src/aurora/api.py — app FastAPI, rotas implementadas, main()",
+      "src/aurora/armazenamento.py — schema SQLite, operações de reservas/visitantes, restaurar_dados_iniciais()",
+      "src/aurora/restaurar.py — comando aurora-restaurar",
+      "src/aurora/config.py — carregar_env, criar_schema",
+      "dados/ — estado inicial imutável (não editar)",
+      "estado/ — banco SQLite mutável, fora do git",
+      "docs/project-plan.md — fases do projeto",
+      "docs/phases/phase-NN-{slug}/ — context.md, validation.md, plano, progress.md por fase",
+      "docs/decisions/technical-decisions-{slug}.md — TDs por fase/tema",
+      ".claude/skills/ — skills do pipeline de planejamento (research, plan-context, plan-validate, plan-resolve, plan-build, implement)"
+    ],
+    "usefulCommands": {
+      "install": "uv sync",
+      "build": "uv sync --locked (valida lock em clone limpo)",
+      "test": "sem testes automatizados (fora de escopo) — verificação manual via curl, documentada em progress.md de cada fase",
+      "lint": "não configurado"
+    },
+    "conventionsAndPatterns": [
+      "Workflow obrigatório: /research -> /plan-context -> /plan-validate <-> /plan-resolve (até validation.md ficar clean) -> /plan-build -> /implement; skills são disparadas só pelo usuário",
+      "TDs em docs/decisions/ com frontmatter (scope_type, related_phases, status) e Options/Recommendation; decisões herdadas de fases anteriores são citadas, não reabertas",
+      "Tools são a única porta de leitura/escrita sobre dados do condomínio; nenhuma regra crítica (G1-G5) pode morar só no prompt do modelo",
+      "Verificação real sempre via curl (inclusive restart e disputa simultânea com dois curl em paralelo); nunca declarar 'pronto' sem executar",
+      "dados/ é imutável — qualquer teste que precise sujar o estado usa estado/ e depois roda aurora-restaurar",
+      "Commits só quando o usuário pedir; git push bloqueado por .claude/settings.json (regra deny) até pedido explícito na entrega final"
+    ]
+  }
+}
