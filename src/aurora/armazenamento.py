@@ -169,6 +169,37 @@ def cancelar_reserva(apartamento: str, codigo: str) -> ResultadoReserva:
         conexao.close()
 
 
+def cancelar_reserva_por_area_data(apartamento: str, area: str, data: str) -> ResultadoReserva:
+    """Cancela a reserva ativa do próprio apartamento pela área+data (o modelo não precisa conhecer o código).
+
+    Inexistente e de outro apartamento dão a mesma recusa, para não revelar reserva alheia (G2).
+    O índice parcial garante no máximo uma reserva ativa por área+data.
+    """
+    conexao = conectar()
+    try:
+        with transacao_escrita(conexao):
+            linha = conexao.execute(
+                "UPDATE reservas SET status = 'cancelada' "
+                "WHERE apartamento = ? AND area = ? AND data = ? AND status = 'ativa' RETURNING codigo",
+                (apartamento, area, data),
+            ).fetchone()
+            if linha is None:
+                raise _Recusa("RESERVA_NAO_ENCONTRADA")
+            return ResultadoReserva(ok=True, codigo=linha["codigo"])
+    except _Recusa as recusa:
+        return ResultadoReserva(ok=False, motivo=recusa.motivo)
+    except ArmazenamentoOcupado:
+        return ResultadoReserva(ok=False, motivo="ARMAZENAMENTO_OCUPADO")
+    finally:
+        conexao.close()
+
+
+def carregar_areas() -> dict[str, dict]:
+    """Catálogo de áreas lido de dados/areas.json (somente leitura), indexado por id."""
+    itens = json.loads((config.DADOS_DIR / "areas.json").read_text(encoding="utf-8"))
+    return {item["id"]: item for item in itens}
+
+
 def autorizar_visitante(apartamento: str, nome: str, data: str) -> ResultadoReserva:
     """Grava a autorização do visitante (a confirmação que a libera é da Fase 03)."""
     conexao = conectar()
