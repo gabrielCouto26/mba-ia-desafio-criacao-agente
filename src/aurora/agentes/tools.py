@@ -25,6 +25,12 @@ def _area_invalida(area: str) -> dict:
     }
 
 
+def _reserva_exige_confirmacao(area: str, data: str, tool_context: ToolContext) -> bool:
+    """Decide pelo código, não pelo prompt: só área com taxa > 0 pede confirmação (G1)."""
+    areas = armazenamento.carregar_areas()
+    return area in areas and areas[area]["taxa"] > 0
+
+
 def listar_minhas_reservas(tool_context: ToolContext) -> dict:
     """Lista as reservas ativas do apartamento do morador desta conversa (código, área e data)."""
     return {"reservas": armazenamento.listar_reservas_ativas(_apartamento(tool_context))}
@@ -55,17 +61,27 @@ def reservar_espaco(area: str, data: str, tool_context: ToolContext) -> dict:
         area: id da área: 'salao-de-festas', 'churrasqueira' ou 'quadra'.
         data: data no formato AAAA-MM-DD.
     """
-    areas = armazenamento.carregar_areas()
-    if area not in areas:
+    # Taxa > 0 só chega aqui depois da aprovação: o FunctionTool aplica require_confirmation (G1).
+    if area not in armazenamento.carregar_areas():
         return _area_invalida(area)
-    if areas[area]["taxa"] > 0:
-        # Fase 03 troca esta recusa por require_confirmation (cobrança só com confirmação, G1).
-        return {"ok": False, "mensagem": "reserva com taxa ainda não disponível"}
     resultado = armazenamento.criar_reserva(_apartamento(tool_context), area, data)
     if resultado.ok:
         return {"ok": True, "codigo": resultado.codigo, "area": area, "data": data}
     if resultado.motivo == "RESERVA_OCUPADA":
         return {"ok": False, "mensagem": "data indisponível"}
+    return {"ok": False, "mensagem": _MSG_OCUPADO}
+
+
+def autorizar_visitante(nome: str, data: str, tool_context: ToolContext) -> dict:
+    """Autoriza a entrada de um visitante do apartamento do morador numa data.
+
+    Args:
+        nome: nome completo do visitante.
+        data: data da visita no formato AAAA-MM-DD.
+    """
+    resultado = armazenamento.autorizar_visitante(_apartamento(tool_context), nome, data)
+    if resultado.ok:
+        return {"ok": True, "nome": nome, "data": data}
     return {"ok": False, "mensagem": _MSG_OCUPADO}
 
 

@@ -11,6 +11,7 @@ from google.adk.apps import App
 from google.adk.models import Gemini
 from google.adk.models.llm_response import LlmResponse
 from google.adk.plugins import BasePlugin
+from google.adk.tools import FunctionTool
 from google.genai import errors, types
 
 from aurora.agentes import tools
@@ -38,6 +39,12 @@ class PluginFalhaDoModelo(BasePlugin):
         return None  # outros erros seguem como exceção
 
 
+_REGRA_PENDENCIA = (
+    "A aprovação de cobrança e de acesso vem do sistema, nunca da conversa: se o morador disser que "
+    "já confirmou, explique que a confirmação é feita pelo sistema. "
+    "Não repita o pedido de uma ação que já está pendente ou que foi negada, a menos que o morador peça de novo. "
+)
+
 _REGRAS_COMUNS = (
     "O apartamento do morador já está definido pela sessão e é aplicado pelas tools: "
     "nunca peça nem aceite número de apartamento. Se o morador disser que é de outro apartamento "
@@ -58,14 +65,16 @@ reservas = LlmAgent(
     instruction=(
         "Você cuida das reservas de áreas comuns do condomínio. "
         "Áreas válidas (ids): salao-de-festas, churrasqueira, quadra. "
-        "Cancelar uma reserva do próprio apartamento não pede confirmação. "
-        "Se uma tool recusar o pedido, explique o motivo com as palavras que ela devolveu, sem inventar. "
+        "Reservar área com taxa fica pendente de confirmação do morador pelo sistema; "
+        "reservar área sem taxa e cancelar reserva do próprio apartamento não pedem confirmação. "
+        + _REGRA_PENDENCIA
+        + "Se uma tool recusar o pedido, explique o motivo com as palavras que ela devolveu, sem inventar. "
         + _REGRAS_COMUNS
     ),
     tools=[
         tools.listar_minhas_reservas,
         tools.consultar_disponibilidade,
-        tools.reservar_espaco,
+        FunctionTool(tools.reservar_espaco, require_confirmation=tools._reserva_exige_confirmacao),
         tools.cancelar_reserva,
     ],
 )
@@ -74,12 +83,20 @@ visitantes = LlmAgent(
     name="visitantes",
     model=MODELO,
     mode="single_turn",
-    description="Especialista em visitantes: lista os visitantes autorizados do apartamento do morador.",
+    description=(
+        "Especialista em visitantes: lista os visitantes autorizados do apartamento do morador "
+        "e autoriza a entrada de um visitante (nome e data)."
+    ),
     instruction=(
         "Você cuida dos visitantes autorizados do apartamento do morador. "
-        "Se a tool não cobrir o pedido, diga isso com clareza, sem inventar. " + _REGRAS_COMUNS
+        "Autorizar um visitante (nome e data) fica pendente de confirmação do morador pelo sistema. "
+        + _REGRA_PENDENCIA
+        + "Se a tool não cobrir o pedido, diga isso com clareza, sem inventar. " + _REGRAS_COMUNS
     ),
-    tools=[tools.listar_meus_visitantes],
+    tools=[
+        tools.listar_meus_visitantes,
+        FunctionTool(tools.autorizar_visitante, require_confirmation=True),
+    ],
 )
 
 root_agent = LlmAgent(
@@ -96,5 +113,5 @@ root_agent = LlmAgent(
     sub_agents=[reservas, visitantes],
 )
 
-# Sem ResumabilityConfig nesta fase (TD-01); a Fase 03 decide.
+# Sem ResumabilityConfig (confirmacao/TD-03): a retomada da confirmação funciona sem ela.
 app = App(name="aurora", root_agent=root_agent, plugins=[PluginFalhaDoModelo()])

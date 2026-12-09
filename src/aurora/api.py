@@ -44,6 +44,11 @@ class NovaMensagem(BaseModel):
     texto: str
 
 
+class NovaConfirmacao(BaseModel):
+    id: str
+    confirmado: bool
+
+
 async def obter_sessao(session_id: str):
     """Sessão do ADK ou 404 (sessão inexistente)."""
     sessao = await app.state.session_service.get_session(
@@ -63,23 +68,113 @@ async def criar_sessao(corpo: NovaSessao):
     return {"session_id": sessao.id}
 
 
-@app.post("/sessoes/{session_id}/mensagens")
-async def enviar_mensagem(session_id: str, corpo: NovaMensagem):
-    """Roda o Runner com a mensagem do morador e monta `resposta` a partir dos eventos da invocação."""
-    await obter_sessao(session_id)  # 404 antes de tocar no modelo
-    mensagem = types.Content(role="user", parts=[types.Part(text=corpo.texto)])
-    resposta = ""
+PEDIDO_CONFIRMACAO = "adk_request_confirmation"  # REQUEST_CONFIRMATION_FUNCTION_CALL_NAME do ADK
+
+# Campos do call original que podem aparecer na API, por ação (G2: só área+data ou nome+data).
+DETALHES_POR_ACAO = {
+    "reservar_espaco": ("area", "data"),
+    "autorizar_visitante": ("nome", "data"),
+}
+
+
+def pendencias_da_sessao(sessao) -> list[dict]:
+    """Confirmações pedidas e ainda não respondidas, reconstruídas dos eventos da sessão (G1).
+
+    Pedido = function_call `adk_request_confirmation`; resposta = function_response com o mesmo id.
+    Nada é guardado à parte: a sessão persistida é a fonte da verdade, então a lista sobrevive a reinícios.
+    """
+    pedidos: list = []
+    respondidos: set[str] = set()
+    for evento in sessao.events:
+        for chamada in evento.get_function_calls():
+            if chamada.name == PEDIDO_CONFIRMACAO:
+                pedidos.append(chamada)
+        for resposta in evento.get_function_responses():
+            if resposta.name == PEDIDO_CONFIRMACAO:
+                respondidos.add(resposta.id)
+    pendentes = []
+    for pedido in pedidos:
+        if pedido.id in respondidos:
+            continue
+        original = pedido.args["originalFunctionCall"]
+        campos = DETALHES_POR_ACAO.get(original["name"], ())
+        pendentes.append(
+            {
+                "id": pedido.id,
+                "acao": original["name"],
+                "detalhes": {k: v for k, v in original["args"].items() if k in campos},
+            }
+        )
+    return pendentes
+
+
+def _texto(evento) -> str:
+    partes = evento.content.parts if evento.content else None
+    return "".join(p.text for p in partes or [] if p.text and not p.thought)
+
+
+def montar_resposta(eventos) -> str:
+    """`resposta` da invocação: último final do principal com texto; senão último final com texto; senão ''."""
+    finais = [e for e in eventos if e.is_final_response() and _texto(e)]
+    do_principal = [e for e in finais if e.author == APP_NAME]
+    escolhido = do_principal or finais
+    return _texto(escolhido[-1]) if escolhido else ""
+
+
+async def executar_runner(session_id: str, mensagem: types.Content) -> list:
+    """Roda o Runner e devolve os eventos da invocação; lock do SQLite e falha do Gemini viram 503."""
+    eventos = []
     try:
         async for evento in app.state.runner.run_async(
             user_id=USER_ID, session_id=session_id, new_message=mensagem
         ):
-            # Vale o último evento final do agente principal; especialistas não falam com o morador.
-            if evento.author == APP_NAME and evento.is_final_response() and evento.content:
-                resposta = "".join(p.text for p in evento.content.parts or [] if p.text and not p.thought)
+            eventos.append(evento)
+    except sqlite3.OperationalError as erro:
+        texto = str(erro).lower()
+        if "locked" in texto or "busy" in texto:
+            raise HTTPException(status_code=503, detail="Sistema ocupado, tente de novo em instantes")
+        raise
     except errors.APIError:
         # Rede de segurança: o plugin do App já trata a falha do Gemini; isto cobre o que escapar dele.
         raise HTTPException(status_code=503, detail="Modelo indisponível, tente de novo em instantes")
-    return {"resposta": resposta, "confirmacoes_pendentes": []}  # Fase 03 passa a preencher a lista
+    return eventos
+
+
+async def responder(session_id: str, mensagem: types.Content) -> dict:
+    """Roda o Runner e monta o corpo comum das rotas de mensagens e confirmações."""
+    eventos = await executar_runner(session_id, mensagem)
+    sessao = await obter_sessao(session_id)  # relê: as pendências são de toda a sessão, não só da invocação
+    return {"resposta": montar_resposta(eventos), "confirmacoes_pendentes": pendencias_da_sessao(sessao)}
+
+
+@app.post("/sessoes/{session_id}/mensagens")
+async def enviar_mensagem(session_id: str, corpo: NovaMensagem):
+    """Roda o Runner com a mensagem do morador; devolve a resposta e todas as confirmações pendentes."""
+    await obter_sessao(session_id)  # 404 antes de tocar no modelo
+    mensagem = types.Content(role="user", parts=[types.Part(text=corpo.texto)])
+    return await responder(session_id, mensagem)
+
+
+@app.post("/sessoes/{session_id}/confirmacoes")
+async def responder_confirmacao(session_id: str, corpo: NovaConfirmacao):
+    """Única porta de aprovação (G1): só aceita `id` pendente desta sessão e devolve a resposta ao Runner."""
+    sessao = await obter_sessao(session_id)
+    if corpo.id not in {p["id"] for p in pendencias_da_sessao(sessao)}:
+        # Inexistente, de outra sessão ou já respondido: o Runner nem é chamado, nada executa.
+        raise HTTPException(status_code=409, detail="Confirmação não pendente nesta sessão")
+    # Resposta ao function_call `adk_request_confirmation`: o ADK acha a invocação pelo id e retoma
+    # no agente que pediu (executa a tool se confirmed=true; não executa se false).
+    mensagem = types.Content(
+        role="user",
+        parts=[
+            types.Part(
+                function_response=types.FunctionResponse(
+                    id=corpo.id, name=PEDIDO_CONFIRMACAO, response={"confirmed": corpo.confirmado}
+                )
+            )
+        ],
+    )
+    return await responder(session_id, mensagem)
 
 
 @app.get("/sessoes/{session_id}/eventos")
