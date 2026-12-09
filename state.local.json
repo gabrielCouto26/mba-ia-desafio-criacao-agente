@@ -3,7 +3,7 @@
     "projectName": "Residencial Aurora — Assistente virtual do condomínio (MBA, Google ADK)",
     "lastUpdate": "2026-12-09",
     "branch": "main",
-    "overview": "Projeto de MBA (não vai para produção): API FastAPI que expõe um agente principal (aurora) + especialistas (reservas, visitantes) em Google ADK série 2 (google-adk==2.15.1, modelo gemini-3.5-flash-lite) para reservas de áreas comuns e visitantes de um condomínio fictício. O README.md é a fonte da verdade (requisitos, contrato de API, garantias G1-G5). O trabalho segue o pipeline de planejamento em docs/workflow.md + .claude/skills/ (research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement), organizado em 5 fases (docs/project-plan.md). Fases 01 (fundação), 02 (sessões persistidas, agentes, rotas) e 03 (confirmação G1 + disputa G5) estão implementadas, verificadas com Gemini real e commitadas na main (último commit e047d5f; progress.md das três fases completed). Faltam a Fase 04 (regulamento G4) e a 05 (entrega/README final).",
+    "overview": "Projeto de MBA (não vai para produção): API FastAPI que expõe um agente principal (aurora) + especialistas (reservas, visitantes) em Google ADK série 2 (google-adk==2.15.1, modelo gemini-3.5-flash-lite) para reservas de áreas comuns e visitantes de um condomínio fictício. O README.md é a fonte da verdade (requisitos, contrato de API, garantias G1-G5). O trabalho segue o pipeline de planejamento em docs/workflow.md + .claude/skills/ (research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement), organizado em 5 fases (docs/project-plan.md). Fases 01 (fundação), 02 (sessões persistidas, agentes, rotas) e 03 (confirmação G1 + disputa G5) estão implementadas, verificadas com Gemini real e commitadas na main (último commit e047d5f; progress.md das três fases completed). Fase 04 (regulamento, G4) está planejada (TDs, context.md, validation.md clean e plano phase-04-regulamento.md com SI-04.1..04.5, ainda não commitados) e aguarda /implement; depois vem a Fase 05 (entrega/README final).",
     "importantDocumentationFiles": [
       {
         "path": "README.md",
@@ -84,6 +84,22 @@
       {
         "path": "docs/phases/phase-03-confirmacao/progress.md",
         "purpose": "Registro SI a SI da Fase 03 (completed, 5/5) com a verificação real via curl/Gemini (aprovação após reinício, disputa do passo 14 em 3 rodadas, caminho do 503) e a seção de seguimentos."
+      },
+      {
+        "path": "docs/decisions/technical-decisions-regulamento.md",
+        "purpose": "TDs da Fase 04: TD-02 contrato da tool consultar_regulamento(capitulo romano) -> {ok, capitulo, titulo, texto} e limite de um capítulo por invocação via temp:regulamento_capitulo; TD-03 especialista 'regulamento' (LlmAgent single_turn em sub_agents) e índice por '## Capítulo <romano>: <título>'."
+      },
+      {
+        "path": "docs/phases/phase-04-regulamento/context.md",
+        "purpose": "Contexto consolidado da Fase 04 (G4, passo 12)."
+      },
+      {
+        "path": "docs/phases/phase-04-regulamento/validation.md",
+        "purpose": "Validação da Fase 04: clean (AMB-1..4 resolvidos em TD-02/TD-03)."
+      },
+      {
+        "path": "docs/phases/phase-04-regulamento/phase-04-regulamento.md",
+        "purpose": "Plano executável da Fase 04: SI-04.1 índice por capítulo (src/aurora/regulamento.py), SI-04.2 tool consultar_regulamento, SI-04.3 especialista regulamento + roteamento na aurora, SI-04.4 verificação G4 no passo 12, SI-04.5 limite de um capítulo e descarte do temp: entre mensagens."
       }
     ],
     "implementedFeatures": [
@@ -149,16 +165,16 @@
       }
     ],
     "whereDevelopmentStopped": {
-      "inProgress": "Fase 03 concluída e commitada na main (e047d5f): código, progress.md (5/5) e verificação final feitos. Nenhuma fase em andamento; próxima é a Fase 04 (regulamento, G4).",
+      "inProgress": "Fase 04 planejada (validation clean, plano gerado, arquivos em stage mas não commitados); implementação ainda não iniciada.",
       "nextSteps": [
-        "Rodar /research 04, /plan-context 04 e o loop /plan-validate <-> /plan-resolve até validation.md clean; depois /plan-build e /implement 04 (tool de busca do regulamento + especialista; passo 12: horário de fechamento da piscina aos domingos, sem capítulos de outros assuntos nos eventos)",
+        "Rodar /implement 04 (SI-04.1 a SI-04.5), conferindo no /implement o alcance do temp: com single_turn; verificar passo 12 (horário de fechamento da piscina aos domingos) e ausência de outros capítulos nos eventos; registrar progress.md",
         "Fase 05: README final (Arquitetura/Garantias/Como rodar), verificação dos 15 passos, uv sync --locked, git diff --stat dados/",
         "Rodar uv run aurora-restaurar antes da entrega: estado/ tem dados de teste da Fase 03",
         "Decidir o que fazer com GOOGLE_API_KEY ausente: falhar cedo na subida ou manter o 500 (pendência do PROXIMOS_PASSOS.md)",
         "Considerar adicionar 'src/aurora/agentes/.adk/' ao .gitignore"
       ],
       "pendingTechnicalDebts": [
-        "G4: tool de busca/especialista de regulamento não existe (Fase 04); passo 12 não verificado",
+        "G4: plano pronto mas tool/especialista de regulamento ainda não implementados; passo 12 não verificado",
         "Pendências duplicadas: com pendência aberta, o modelo re-delega a ação a cada mensagem e cria outra pendência (confirmacao/TD-04 aceita); mitigar na instrução da aurora ou abrir TD se incomodar",
         "Texto do modelo após aprovar ainda fala em 'pendente de confirmação' embora o dado esteja gravado (só UX)",
         "Disputa do passo 14 testada só com o curl do 101 saindo primeiro (venceu as 3 rodadas); a exclusividade vem do índice parcial UNIQUE, ordem inversa não testada",
@@ -192,7 +208,8 @@
       "docs/project-plan.md — 5 fases",
       "docs/phases/phase-NN-{slug}/ — context.md, validation.md, plano, progress.md por fase (01, 02 e 03 completas)",
       "docs/decisions/technical-decisions-{slug}.md — TDs por tema",
-      ".claude/skills/ — skills do pipeline"
+      ".claude/skills/ — skills do pipeline",
+      "src/aurora/regulamento.py — (planejado, SI-04.1) índice do regulamento por capítulo"
     ],
     "usefulCommands": {
       "install": "uv sync",
