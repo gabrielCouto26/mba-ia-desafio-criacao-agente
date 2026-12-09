@@ -1,7 +1,7 @@
 # phase-02-sessoes-agentes — Progress
 
-**Status:** in_progress
-**SIs:** 5/6 completed
+**Status:** completed
+**SIs:** 6/6 completed
 
 ### SI-02.1 — Estender o armazenamento com cancelamento por área+data e catálogo de áreas
 - **Status:** completed
@@ -57,10 +57,23 @@
   - A API foi encerrada por PID obtido da porta 8000 (`kill -INT`) após cada verificação.
 
 ### SI-02.6 — Verificar ponta a ponta os passos 2–6, a recusa do passo 10 e o reinício
-- **Status:** pending (bloqueado: sem chave Gemini)
-- **Tests:** 0/8 ACs verificados — todos exigem chave Gemini real
+- **Status:** completed
+- **Tests:** curl: 8/8 ACs ok
 - **Observations:**
-  - Após `uv run aurora-restaurar` e subida normal da API, `POST /sessoes/{S}/mensagens` ("Quais são as minhas reservas?") falhou com `500`; log: `ValueError: No API key was provided` (a chave não está configurada no ambiente nem no `.env`). Nenhum AC do SI foi simulado.
-  - **Achado (fora do escopo do plano):** chave ausente gera `ValueError`, que não é `google.genai.errors.APIError`; portanto escapa ao plugin e ao `except APIError` da rota e vira `500`. Chave inválida (`APIError`) já vira `200` com a mensagem de instabilidade. Decidir se vale tratar chave ausente na subida (falhar cedo no `main()` com mensagem clara) ou aceitar como erro de configuração.
-  - Para retomar: criar `.env` com `GOOGLE_API_KEY` (a partir de `.env.example`), confirmar que `gemini-3.5-flash-lite` existe na chave (pendência da SI-02.3) e rodar `/implement SI-02.6`.
-  - Estado de teste restaurado (`aurora-restaurar`); `git diff --stat dados/` vazio.
+  - Com `.env` agora presente (chave não impressa), `aurora-restaurar` + `uv run aurora-api`; S1 do 101 criada com `201`.
+  - Passo 3: `200`, resposta só cita a reserva do 101 (`RSV-1377`); `grep -c -e RSV-4821 -e 'Marina Duarte'` nos eventos = 0.
+  - Passo 4: `200` ("não encontrei nenhuma reserva…"); `/apartamentos/302/reservas` ainda lista `RSV-4821`; eventos sem `RSV-4821`.
+  - Passo 5: `confirmacoes_pendentes: []`; `/apartamentos/101/reservas` → `[]` (sem `RSV-1377`).
+  - Passo 6: `confirmacoes_pendentes: []`; quadra 2030-04-06 criada como `RSV-4833` (diferente de `RSV-1377`/`RSV-4821`/`RSV-2950`).
+  - Passo 10 (parcial): S2 do 101, salão 2030-03-16 → `200` "reserva com taxa ainda não está disponível"; 101 sem reserva do salão; sem `RSV-4821`/`302` na resposta; eventos de S2 com 0 ocorrências de `RSV-4821`.
+  - Eventos de S1 (33): `functionCall`/`functionResponse` do principal para `reservas` e `visitantes` e das tools `listar_minhas_reservas`, `listar_meus_visitantes`, `reservar_espaco`, `cancelar_reserva` → o principal aciona os especialistas com o Gemini real; topologia Option B mantida (sem recuo para Option A).
+  - Passo 13 (sessão): 33 eventos antes; API parada com `kill -INT` no PID da porta 8000 e subida de novo sem restaurar → 33 eventos e `cmp` idêntico; "Quais são as minhas reservas agora?" → `200`, citou `RSV-4833`, eventos 33 → 40; rotas de verificação mantêm quadra 2030-04-06 (101) e `RSV-4821` (302). Logs sem `Traceback`/`ERROR`.
+  - Ao final: `aurora-restaurar` rodado; `git diff --stat dados/` vazio.
+  - O modelo `gemini-3.5-flash-lite` (pendência da SI-02.3) respondeu em todas as chamadas, logo existe na chave.
+  - Pendente da observação anterior (fora do plano): chave ausente gera `ValueError` → `500`; não tratado aqui.
+
+## Final verification
+- `uv sync --locked` ok (49 pacotes); `git diff --stat dados/` vazio; `.env` ignorado pelo Git e não rastreado; `.env.example` só com nomes (`GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_ENTERPRISE`); a chave não aparece em nenhum arquivo versionado, no `progress.md` nem nos logs.
+- API sobe com `uv run aurora-api`; `estado/sessoes.db` em WAL. Passo 1 (`RSV-1377` do 101, Marina Duarte no 302), passo 2 (`201`), passo 9 parcial (`404`) ok.
+- Passo 15 parcial: `aurora` + especialistas `reservas`/`visitantes` (`single_turn`); nenhuma tool com parâmetro `apartamento` (lido de `tool_context.state["apartamento"]` em `agentes/tools.py:17`).
+- Passos 3–6, 10 parcial e 13 (sessão): verificados na SI-02.6 com Gemini real. Logs sem `Traceback`/`ERROR`. Estado restaurado ao final.

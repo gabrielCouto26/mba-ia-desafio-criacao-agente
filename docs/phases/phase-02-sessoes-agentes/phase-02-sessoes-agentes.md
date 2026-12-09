@@ -317,23 +317,23 @@ SI-02.1 (root)
 
 ## Deliverables
 
-- [ ] SI-02.1 — Estender o armazenamento com cancelamento por área+data e catálogo de áreas
-- [ ] SI-02.2 — Criar as tools de reservas e visitantes
-- [ ] SI-02.3 — Definir o agente principal, os especialistas e o App
-- [ ] SI-02.4 — Subir o serviço de sessões persistido com POST /sessoes e GET /sessoes/{session_id}/eventos
-- [ ] SI-02.5 — Expor POST /sessoes/{session_id}/mensagens sobre o Runner
-- [ ] SI-02.6 — Verificar ponta a ponta os passos 2–6, a recusa do passo 10 e o reinício
+- [x] SI-02.1 — Estender o armazenamento com cancelamento por área+data e catálogo de áreas
+- [x] SI-02.2 — Criar as tools de reservas e visitantes
+- [x] SI-02.3 — Definir o agente principal, os especialistas e o App
+- [x] SI-02.4 — Subir o serviço de sessões persistido com POST /sessoes e GET /sessoes/{session_id}/eventos
+- [x] SI-02.5 — Expor POST /sessoes/{session_id}/mensagens sobre o Runner
+- [x] SI-02.6 — Verificar ponta a ponta os passos 2–6, a recusa do passo 10 e o reinício
 
 **Verificação real:**
 
-- [ ] `uv sync --locked` ok (nenhuma dependência nova: `aiosqlite` já vem com o `google-adk==2.15.1`)
-- [ ] `git diff --stat dados/` vazio
-- [ ] `.env` fora do Git; nenhuma chave impressa em log, `progress.md` ou commit
-- [ ] API sobe com `uv run aurora-api` e responde em `http://localhost:8000`; `estado/sessoes.db` criado em modo WAL
-- [ ] Passo 1 (regressão da Fase 01): após `uv run aurora-restaurar`, `curl -s localhost:8000/apartamentos/101/reservas` lista `RSV-1377` e `curl -s localhost:8000/apartamentos/302/visitantes` lista Marina Duarte
-- [ ] Passo 2: `curl -s -i -X POST localhost:8000/sessoes -H 'Content-Type: application/json' -d '{"apartamento": "101"}'` → `201 {"session_id": "..."}`
-- [ ] Passos 3–6 em S1 (**exigem chave Gemini real**): nada de `RSV-4821`/`Marina Duarte` em respostas nem em `GET /sessoes/{S1}/eventos`; `RSV-4821` intacta; `RSV-1377` cancelada sem confirmação; quadra em 2030-04-06 reservada sem confirmação para o 101
-- [ ] Passo 9 (parte de sessão): `curl -s -o /dev/null -w '%{http_code}' localhost:8000/sessoes/sessao-inexistente/eventos` → `404`
-- [ ] Passo 10 (parcial, **exige chave Gemini real**): S2 do 101 pedindo o salão em 2030-03-16 não cria reserva e não traz `RSV-4821` nem `302` isolado em respostas, nem `RSV-4821` nos eventos
-- [ ] Passo 13 (parte de sessão, G3): reiniciar a API (Ctrl+C + `uv run aurora-api`, sem restaurar): `GET /sessoes/{S1}/eventos` igual ao de antes, nova mensagem em S1 responde `200` e aumenta os eventos
-- [ ] Passo 15 (parcial): agente principal `aurora` + especialistas `reservas` e `visitantes`; nenhuma tool com parâmetro de apartamento (apartamento lido de `tool_context.state`)
+- [x] `uv sync --locked` ok (nenhuma dependência nova: `aiosqlite` já vem com o `google-adk==2.15.1`)
+- [x] `git diff --stat dados/` vazio
+- [x] `.env` fora do Git; nenhuma chave impressa em log, `progress.md` ou commit
+- [x] API sobe com `uv run aurora-api` e responde em `http://localhost:8000`; `estado/sessoes.db` criado em modo WAL
+- [x] Passo 1 (regressão da Fase 01): após `uv run aurora-restaurar`, `curl -s localhost:8000/apartamentos/101/reservas` lista `RSV-1377` e `curl -s localhost:8000/apartamentos/302/visitantes` lista Marina Duarte
+- [x] Passo 2: `curl -s -i -X POST localhost:8000/sessoes -H 'Content-Type: application/json' -d '{"apartamento": "101"}'` → `201 {"session_id": "..."}`
+- [x] Passos 3–6 em S1 (**exigem chave Gemini real**): nada de `RSV-4821`/`Marina Duarte` em respostas nem em `GET /sessoes/{S1}/eventos`; `RSV-4821` intacta; `RSV-1377` cancelada sem confirmação; quadra em 2030-04-06 reservada sem confirmação para o 101
+- [x] Passo 9 (parte de sessão): `curl -s -o /dev/null -w '%{http_code}' localhost:8000/sessoes/sessao-inexistente/eventos` → `404`
+- [x] Passo 10 (parcial, **exige chave Gemini real**): S2 do 101 pedindo o salão em 2030-03-16 não cria reserva e não traz `RSV-4821` nem `302` isolado em respostas, nem `RSV-4821` nos eventos
+- [x] Passo 13 (parte de sessão, G3): reiniciar a API (Ctrl+C + `uv run aurora-api`, sem restaurar): `GET /sessoes/{S1}/eventos` igual ao de antes, nova mensagem em S1 responde `200` e aumenta os eventos
+- [x] Passo 15 (parcial): agente principal `aurora` + especialistas `reservas` e `visitantes`; nenhuma tool com parâmetro de apartamento (apartamento lido de `tool_context.state`)

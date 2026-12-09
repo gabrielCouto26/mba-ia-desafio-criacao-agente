@@ -19,10 +19,13 @@ Detalhes e comandos usados em `docs/phases/phase-02-sessoes-agentes/progress.md`
    from aurora import config
    config.carregar_env()
    from google import genai
-   nomes = [m.name for m in genai.Client().models.list()]
-   print([n for n in nomes if "flash-lite" in n])
+   client = genai.Client()  # guardar em variável: inline o cliente HTTP é fechado antes da listagem
+   print([m.name for m in client.models.list() if "flash-lite" in m.name])
    EOF
    ```
+
+   Se der `API_KEY_INVALID`, confira se o shell não exporta uma `GOOGLE_API_KEY` antiga
+   (`carregar_env` usa `override=False`, então a variável do shell vence o `.env`).
 
    Se não aparecer, troque a constante `MODELO` em `src/aurora/agentes/agent.py` e registre a
    revisão em `docs/decisions/technical-decisions-sessoes-agentes.md` (TD-09).
