@@ -217,6 +217,7 @@ Na disputa do passo 14 (Fase 03), duas sessões gravam eventos em `sessoes.db` q
 
 **Revisions:**
 - 2026-12-08 — As tools são funções `def` síncronas com `tool_context: ToolContext`, chamando `armazenamento.*` direto. O ADK 2.15.1 executa tools síncronas em thread pool (`run_in_executor`), sem bloquear o event loop. O armazenamento continua `sqlite3` (fundacao/TD-03 A), sem `aiosqlite` (AMB-10). Rationale: Formato das tools explicitado a partir da Option A decidida.
+- 2026-12-09 — Correção de fato (confirmacao ICC-1): no ADK 2.15.1, as tools síncronas rodam **no event loop**, não em thread pool. Sem `RunConfig.tool_thread_pool_config`, `_invoke_callable` (`utils/_sync_runner.py`) chama a função direto; o thread pool só entra com `ToolThreadPoolConfig`, e a API não passa `run_config`. Isso é aceito porque as transações do `condominio.db` duram milissegundos; a espera de até 5 s (`timeout=5.0`) só acontece enquanto a restauração segura o arquivo. G5 continua decidido pelo índice `UNIQUE`. Isto substitui a afirmação "thread pool (`run_in_executor`)" da revisão anterior e da nota "Herdado" do topo deste documento. Rationale: Fato conferido no código instalado contradiz a revisão anterior.
 
 ---
 
