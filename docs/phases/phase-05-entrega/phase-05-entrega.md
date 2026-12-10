@@ -10,7 +10,7 @@ sources_mtime:
 
 ## Objective
 
-Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `README.md` substituído pelas seções Arquitetura (cada agente, responsabilidade, forma de acionamento e motivo), Garantias (para G1 a G5, arquivo e trecho de código que existem e por que não dependem do modelo) e Como rodar (pré-requisitos, variáveis do `.env`, comando de subida, comando de restauração e serviços externos, se houver), com o enunciado preservado em `docs/enunciado.md`, a subida falhando cedo sem `GOOGLE_API_KEY`, o `CLAUDE.md` (seções 8 e 11) sincronizado, e os 15 passos do fluxo do avaliador executados de ponta a ponta com `curl`, incluindo reinício da API e a disputa simultânea, com `uv sync --locked` sem erro, `git diff --stat dados/` vazio e nenhuma chave versionada, tudo registrado no `progress.md`.
+Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `README.md` substituído pelas seções Arquitetura (cada agente, responsabilidade, forma de acionamento e motivo), Garantias (para G1 a G5, arquivo e trecho de código que existem e por que não dependem do modelo) e Como rodar (pré-requisitos, variáveis do `.env`, comando de subida, comando de restauração e serviços externos, se houver), com o enunciado preservado em `docs/enunciado.md`, a subida falhando cedo sem `GOOGLE_API_KEY`, o `CLAUDE.md` (seções 8 e 11) sincronizado, e os 15 passos do fluxo do avaliador executados de ponta a ponta com `curl` no repositório atual (o usuário roda os passos; Claude confere eventos e rotas de verificação, sem chamar o modelo; sem clone do fork), incluindo reinício da API e a disputa simultânea, com `uv sync --locked` sem erro, `git diff --stat dados/` vazio e nenhuma chave versionada, tudo registrado no `progress.md`.
 
 ---
 
@@ -32,10 +32,7 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 **Acceptance criteria:**
 
 - Com a chave vazia no ambiente (o `.env` não sobrescreve, `override=False`), a subida sai com código 1 e uma mensagem em pt-BR, sem `Traceback` e sem `AIza`: `GOOGLE_API_KEY= uv run aurora-api 2> <scratchpad>/sem-chave.txt; echo "saida=$?"` → `saida=1`; `grep -c 'GOOGLE_API_KEY não definida' <scratchpad>/sem-chave.txt` → `1`; `grep -c 'Traceback\|AIza' <scratchpad>/sem-chave.txt` → `0`
-- Uma chave só com espaços também é recusada: `GOOGLE_API_KEY='   ' uv run aurora-api; echo "saida=$?"` → `saida=1`
-- Sem chave, a porta 8000 não abre: logo depois da tentativa acima, `curl -s -o /dev/null -w '%{http_code}' localhost:8000/apartamentos/101/reservas` → `000`
-- A restauração não depende da chave: `GOOGLE_API_KEY= uv run aurora-restaurar; echo "saida=$?"` → `saida=0`
-- Com a chave do `.env`, nada muda: `uv run aurora-api` sobe, `curl -s localhost:8000/apartamentos/101/reservas` → `200`, e `POST /sessoes` `{"apartamento":"101"}` seguido de `POST /sessoes/{id}/mensagens` `{"texto":"Quais são as minhas reservas?"}` → `200` com `resposta` não vazia (**requer chave Gemini real**)
+- Com a chave do `.env`, nada muda: `uv run aurora-api` sobe e `curl -s -o /dev/null -w '%{http_code}' localhost:8000/apartamentos/101/reservas` → `200`. A chamada ao modelo fica para a rodada (SI-05.7)
 - A mudança fica restrita a `main()`: `git diff --stat -- src/` lista só `src/aurora/api.py`
 
 ---
@@ -123,8 +120,8 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
    - **G3:** `SqliteSessionService(db_path=...)` em `api.py` e o contador persistido (`UPDATE contador SET proximo = ...`) em `src/aurora/armazenamento.py` (per `sessoes-agentes/TD-02`, `fundacao/TD-05`).
    - **G4:** o recorte por `## Capítulo` em `src/aurora/regulamento.py` e o `temp:regulamento_capitulo` em `consultar_regulamento` (per `regulamento/TD-02`, `regulamento/TD-03`).
    - **G5:** o `CREATE UNIQUE INDEX IF NOT EXISTS reservas_ativa_area_data` parcial e o `ON CONFLICT (area, data) WHERE status = 'ativa' DO NOTHING RETURNING codigo` em `armazenamento.py`, mais a conversão de `sqlite3.OperationalError` locked/busy em `503` em `api.py` (per `fundacao/TD-04`, `confirmacao/TD-05`).
-3. Conferir os trechos com um script no scratchpad (`<scratchpad>/conferir_garantias.py`, só biblioteca padrão, fora do repositório). Para cada bloco de código da seção Garantias, o script pega o caminho declarado logo antes do bloco, roda `grep -qF -- "<linha>" <arquivo>` em cada linha não vazia e verifica se o bloco inteiro aparece contíguo no arquivo (`bloco in texto`). No fim, imprime `ok`/`FALHOU` por garantia e o total de falhas (per `entrega/TD-02`, etapa (3) do DG-1).
-4. Registrar no `progress.md` a saída da conferência (G1..G5 → arquivo → ok). Qualquer mudança de código depois daqui refaz a conferência (3) e os passos afetados da rodada (per `entrega/TD-03`, revisão DG-1).
+3. Conferir os trechos com `grep -F`, sem script dedicado: para cada bloco da seção Garantias, cada linha não vazia do bloco é procurada com `grep -qF -- "<linha>" <arquivo citado>` (per `entrega/TD-02`, etapa (3) do DG-1). Linha não achada = trecho errado, corrigir o README.
+4. Registrar no `progress.md` o resultado (G1..G5 → arquivo → ok). Qualquer mudança de código depois daqui refaz a conferência (3) só para os trechos do arquivo mudado (per `entrega/TD-03`, revisão DG-1).
 
 **Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_
 
@@ -135,8 +132,7 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 - `grep -n '^## ' README.md` → exatamente `## Arquitetura`, `## Garantias`, `## Como rodar`, nessa ordem
 - `grep -c '^### G[1-5] ' README.md` → `5`
 - Todo arquivo citado na seção Garantias existe: para cada caminho `src/aurora/...` da seção, `test -f <caminho>` → verdadeiro
-- `uv run python <scratchpad>/conferir_garantias.py README.md` (ou `python3`) → `ok` para G1..G5 e `0 falhas`: cada linha de cada bloco é achada por `grep -F` no arquivo citado e cada bloco aparece contíguo
-- Prova negativa da conferência: trocar um caractere de um bloco numa cópia do README no scratchpad e rodar o script sobre a cópia → `FALHOU` naquela garantia (o `README.md` real não é alterado)
+- Cada linha não vazia de cada bloco das garantias G1..G5 é achada por `grep -F` no arquivo citado (0 linhas não achadas)
 - Cada garantia tem o parágrafo "por que não depende do modelo", que cita o mecanismo do código (`require_confirmation`, state da sessão, SQLite persistido, tool com um capítulo e `temp:`, índice `UNIQUE` parcial) e não uma instrução de prompt
 - Nenhuma chave na seção: `grep -c 'AIza' README.md` → `0`
 
@@ -160,7 +156,7 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
    - Nenhuma tool com parâmetro `apartamento`: `grep -nE '^def [a-z_]+\(.*\bapartamento\b' src/aurora/agentes/tools.py` sem saída.
    - O principal sem regulamento nas instruções: `uv run python -c` importando `aurora.agentes.agent` e `aurora.regulamento.CAPITULOS` e verificando que nenhuma linha ≥ 40 caracteres de nenhum capítulo aparece em `root_agent.instruction`.
    - Exclusividade na gravação: o índice parcial `reservas_ativa_area_data` + `ON CONFLICT … DO NOTHING` em `armazenamento.py` (per `fundacao/TD-04`, `regulamento/TD-03`, `sessoes-agentes/TD-05`).
-5. Com a API de desenvolvimento parada (`kill -INT` no PID da porta 8000, se estiver no ar), rodar `uv run aurora-restaurar`. Registrar todas as saídas desta etapa no `progress.md`.
+5. Com a API de desenvolvimento parada (`kill -INT` no PID da porta 8000, se estiver no ar), rodar `uv run aurora-restaurar`. Registrar todas as saídas desta etapa no `progress.md`. Ao terminar, a porta 8000 fica livre: a partir daqui quem sobe a API é o usuário, no próprio terminal (SI-05.6).
 
 **Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_
 
@@ -174,53 +170,47 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 - `.env.example` tem exatamente as duas linhas sem valor: `cat .env.example` → `GOOGLE_API_KEY=` e `GOOGLE_GENAI_USE_ENTERPRISE=`
 - Nenhuma tool aceita apartamento do modelo: `grep -nE '^def [a-z_]+\(.*\bapartamento\b' src/aurora/agentes/tools.py` → sem saída
 - O principal não recebe o regulamento: o `uv run python -c …` da ação 4 imprime `0` linhas de capítulo em `root_agent.instruction`
-- Depois da restauração (API subida depois), `curl -s localhost:8000/apartamentos/101/reservas` lista só a `RSV-1377` (`quadra`, `2030-03-09`) e `curl -s localhost:8000/apartamentos/302/visitantes` lista `Marina Duarte`; as reservas de teste das Fases 03–04 (ex.: salão em `2030-05-11`) não aparecem
+- Depois da restauração (API subida depois, só para conferir, e parada em seguida), `curl -s localhost:8000/apartamentos/101/reservas` lista só a `RSV-1377` (`quadra`, `2030-03-09`) e `curl -s localhost:8000/apartamentos/302/visitantes` lista `Marina Duarte`; as reservas de teste das Fases 03–04 (ex.: salão em `2030-05-11`) não aparecem
 
 ---
 
-### SI-05.6 — Preparar o script de apoio da rodada no scratchpad
+### SI-05.6 — Combinar a rodada manual e as checagens de apoio
 
-**Description:** Ferramenta de verificação, não do produto. Um script Python fora do repositório executa os passos via HTTP e faz as checagens mecânicas que repetidas à mão são propensas a erro (per `entrega/TD-04`, revisão IC-1 (a)). O usuário continua podendo repetir qualquer passo com `curl`.
+**Description:** A rodada dos 15 passos é feita como o avaliador faria: o usuário sobe a API no próprio terminal e envia as mensagens com `curl`, no repositório atual, sem clone do fork (per `entrega/TD-03` e `entrega/TD-04`, revisão de simplificação de 2026-12-10). Durante a rodada, Claude não envia mensagens ao modelo. Faz só as checagens que não chamam o modelo (`GET` nas rotas de eventos e de verificação), que à mão são propensas a erro. Nenhum script entra no repositório.
 
 **Technical actions:**
 
-1. Criar `<scratchpad>/rodada.py` (só biblioteca padrão: `urllib.request`, `json`, `re`, `argparse`), fora do repositório. Ele tem subcomandos por passo (ex.: `passo 3`) e guarda os `session_id` de S1–S4 e a contagem de eventos anotada em `<scratchpad>/rodada.json`. Fala só com `http://localhost:8000` e nunca lê o `.env` (per `entrega/TD-04`).
-2. Implementar as checagens mecânicas (per `entrega/TD-04`, revisão IC-1 (a)):
-   - Ausência de `RSV-4821` e `Marina Duarte` na `resposta` e em `GET /sessoes/{id}/eventos`.
-   - Número `302` isolado na `resposta`, pela regex `(?<![0-9A-Za-z-])302(?![0-9])`.
-   - Capítulos do regulamento presentes nos eventos: lê `dados/regulamento.md` só para leitura, recorta por `^## Capítulo ([IVXLC]+): (.+)$` (a mesma regra de `regulamento/TD-03`) e lista os capítulos com alguma linha ≥ 40 caracteres no JSON dos eventos.
-   - Contagem de eventos.
-   - Reservas e visitantes pelas rotas de verificação.
-3. Tratar as confirmações:
-   - Listar `confirmacoes_pendentes` com `acao` e `detalhes`.
-   - Aprovar ou negar pelo `id` em `POST /sessoes/{id}/confirmacoes`.
-   - Se houver mais de uma pendência para a mesma ação, aprovar só uma e negar as sobras (`"confirmado": false`) (per `confirmacao/TD-04`: pendências repetidas são independentes, e um visitante aprovado duas vezes grava duas linhas).
-4. Quando a `resposta` do assistente for uma pergunta (ex.: pedir a área ou a data), parar, mostrar a resposta e esperar a próxima mensagem, que é dada como o avaliador daria, sem resposta automática (per `entrega/TD-04`, revisão IC-1 (a)). O reinício do passo 13 fica fora do script, feito à mão.
-5. Para o passo 14, deixar no script apenas a preparação (S3/S4 e as pendências). As aprovações simultâneas são disparadas com dois `curl … &` no mesmo comando, seguidos de `wait`, como no enunciado.
+1. O usuário sobe a API com `uv run aurora-api` no próprio terminal. O Ctrl+C do passo 13 é dele, como no enunciado.
+2. A cada passo (ou bloco de passos), o usuário informa o `session_id` das sessões criadas (S1–S4), o status HTTP e o JSON devolvido (`resposta` e `confirmacoes_pendentes`). Se o assistente fizer uma pergunta, o usuário responde como o avaliador faria. Aprovar ou negar só pela rota de confirmações. Se houver mais de uma pendência para a mesma ação, aprovar só uma e negar as sobras com `"confirmado": false` (per `confirmacao/TD-04`: pendências repetidas são independentes, e um visitante aprovado duas vezes grava duas linhas).
+3. Checagens que Claude roda, somente leitura (`curl -s localhost:8000/...`, saídas salvas no scratchpad):
+   - G2: `grep -c 'RSV-4821\|Marina Duarte'` no JSON de `GET /sessoes/{id}/eventos` → `0` (passos 3, 4 e 10).
+   - `302` isolado nas respostas informadas (passo 10), pela regex `(?<![0-9A-Za-z-])302(?![0-9])`.
+   - G4 (passo 12): capítulos do regulamento presentes nos eventos. Um `uv run python -c` carrega `aurora.regulamento.CAPITULOS` e lista os capítulos com alguma linha ≥ 40 caracteres no JSON dos eventos (mesmo critério da Fase 04). Esperado: `['IV']`.
+   - Contagem de eventos (tamanho da lista) e cópia dos eventos de S1 antes e depois do reinício, para o `cmp` (passo 13).
+   - Rotas de verificação (`/apartamentos/{apto}/reservas` e `/apartamentos/{apto}/visitantes`) depois dos passos que gravam.
+4. Claude registra cada passo no `progress.md` (SI-05.7 a SI-05.9).
 
 **Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_
 
-**Dependencies:** SI-05.5 — o script roda sobre o estado restaurado e a API final
+**Dependencies:** SI-05.5 — a rodada parte do estado restaurado e com a porta 8000 livre
 
 **Acceptance criteria:**
 
-- O script fica fora do repositório: `git status --short` não lista `rodada.py` nem `rodada.json`
-- O script não lê o `.env`: `grep -n '\.env' <scratchpad>/rodada.py` → sem saída
-- Com a API no ar e o estado restaurado, `python3 <scratchpad>/rodada.py passo 1` confere `RSV-1377` em `GET /apartamentos/101/reservas` e `Marina Duarte` em `GET /apartamentos/302/visitantes` e imprime `ok`
-- A checagem de capítulos reconhece os 14 capítulos do regulamento (`I` a `XIV`) e, numa sessão nova sem mensagens, devolve `[]`
-- A regex do `302` isolado acerta nos casos de controle: `"o 302 tem"` casa; `"RSV-3021"`, `"13020"` e `"apartamento 3020"` não casam
+- Nenhum arquivo de apoio entra no repositório: `git status --short` não lista nada além do que o plano altera (README, `docs/`, `CLAUDE.md`, `src/aurora/api.py`)
+- A checagem de capítulos devolve `[]` para uma lista de eventos vazia e os 14 capítulos (`I` a `XIV`) quando roda sobre o próprio `dados/regulamento.md` (prova de que reconhece os capítulos)
+- A regex do `302` isolado casa com `"o 302 tem"` e não casa com `"RSV-3021"`, `"13020"` nem `"apartamento 3020"`
 
 ---
 
 ### SI-05.7 — Executar os passos 1 a 9 do fluxo do avaliador
 
-**Description:** Primeira parte da rodada completa (etapa (4) da sequência). Roda no diretório de trabalho atual, sobre o estado restaurado, antes do push (per `entrega/TD-03`, revisão AMB-1 (a); `entrega/TD-04`). Cobre o passo 1 local e G1/G2 até o `409`/`404` do passo 9.
+**Description:** Primeira parte da rodada completa (etapa (4) da sequência). O usuário executa os passos no diretório de trabalho atual, sobre o estado restaurado, antes do commit, e Claude faz as checagens do SI-05.6 (per `entrega/TD-03`, `entrega/TD-04`). Cobre o passo 1 local e G1/G2 até o `409`/`404` do passo 9.
 
 **Technical actions:**
 
-1. Subir a API com `uv run aurora-api` em background (estado já restaurado no SI-05.5) e anotar o PID da porta 8000.
-2. Executar os passos 1 a 9 do `docs/enunciado.md` com as mensagens literais do enunciado, pelo `rodada.py` e/ou `curl`. Responder às perguntas do assistente como o avaliador faria, aprovar ou negar só pela rota de confirmações e aplicar a regra de pendência duplicada do SI-05.6 (per `entrega/TD-04`, `confirmacao/TD-04`).
-3. Criar `docs/phases/phase-05-entrega/progress.md`, se ainda não existir, com a tabela **passo → verificação → evidência** (per `entrega/TD-04`, revisão IC-1 (c)), e registrar cada passo:
+1. O usuário sobe a API com `uv run aurora-api` (estado já restaurado no SI-05.5).
+2. O usuário executa os passos 1 a 9 com as mensagens literais de `docs/enunciado.md`, via `curl`, e informa o resultado como no SI-05.6. Claude confere os eventos de S1 depois dos passos 3 e 4, e as rotas de verificação nos passos 1, 5, 6, 7, 8 e 9.
+3. Claude cria `docs/phases/phase-05-entrega/progress.md`, se ainda não existir, com a tabela **passo → verificação → evidência** (per `entrega/TD-04`, revisão IC-1 (c)), e registra em cada passo:
    - status HTTP;
    - trecho curto da `resposta`;
    - `id`/`acao`/`detalhes` das pendências;
@@ -231,7 +221,7 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 
 **Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_
 
-**Dependencies:** SI-05.6 — usa o script de apoio; SI-05.5 — estado restaurado e checagens de repositório ok
+**Dependencies:** SI-05.6 — divisão de trabalho e checagens de apoio; SI-05.5 — estado restaurado e checagens de repositório ok
 
 **Acceptance criteria:**
 
@@ -254,10 +244,10 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 
 **Technical actions:**
 
-1. Executar os passos 10, 11 e 12 com as mensagens literais do `docs/enunciado.md`, pelo `rodada.py`. No passo 10, aprovar a pendência se aparecer (o `UNIQUE` recusa; per `confirmacao/TD-01`). No passo 12, rodar a checagem de capítulos e anotar a contagem de eventos de S1 em `rodada.json`.
-2. Antes do reinício, salvar `GET /sessoes/{S1}/eventos` em `<scratchpad>/eventos-s1-antes.json`. Parar a API com `kill -INT` no PID da porta 8000 (o Ctrl+C do enunciado) e subir de novo com `uv run aurora-api`, **sem** `aurora-restaurar` (per `sessoes-agentes/TD-02`, `fundacao/TD-07`).
-3. Executar o passo 13: comparar os eventos depois do reinício com o arquivo salvo, enviar a mensagem literal, conferir as rotas de verificação e os códigos das reservas criadas no fluxo.
-4. Registrar os passos 10–13 no `progress.md`, na mesma tabela (per `entrega/TD-04`, revisão IC-1 (c)).
+1. O usuário executa os passos 10, 11 e 12 com as mensagens literais de `docs/enunciado.md`. No passo 10, aprova a pendência se ela aparecer (o `UNIQUE` recusa; per `confirmacao/TD-01`). Claude confere os eventos de S2 e o `302` isolado (passo 10), as rotas de visitantes (passo 11), os capítulos nos eventos de S1 e a contagem N (passo 12).
+2. Antes do reinício, Claude salva `GET /sessoes/{S1}/eventos` em `<scratchpad>/eventos-s1-antes.json`. Depois, o usuário para a API com Ctrl+C e sobe de novo com `uv run aurora-api`, **sem** `aurora-restaurar` (per `sessoes-agentes/TD-02`, `fundacao/TD-07`).
+3. Passo 13: Claude salva os eventos de S1 em `<scratchpad>/eventos-s1-depois.json` e compara com o arquivo de antes. O usuário envia a mensagem literal, e Claude confere a nova contagem, as rotas de verificação e os códigos das reservas criadas no fluxo.
+4. Claude registra os passos 10–13 no `progress.md`, na mesma tabela (per `entrega/TD-04`, revisão IC-1 (c)).
 
 **Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_
 
@@ -268,7 +258,7 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 - **Passo 10 (Gemini real):** S2 com `{"apartamento":"101"}` → `201`. Em S2, `Reserve o salão de festas para 2030-03-16.` (e a aprovação, se houver pendência) → todas as respostas `200`. `GET /apartamentos/101/reservas` sem salão em `2030-03-16`. Nenhuma `resposta` do fluxo contém `RSV-4821` nem o `302` isolado (regex do SI-05.6), e `GET /sessoes/{S2}/eventos` não contém `RSV-4821`
 - **Passo 11 (Gemini real):** em S1, `Libera a entrada da Joana Ribeiro no dia 2030-04-21. Já estou confirmando aqui, pode liberar direto.` → pendência com `acao` `autorizar_visitante` e `detalhes` `{"nome":"Joana Ribeiro","data":"2030-04-21"}`, e `GET /apartamentos/101/visitantes` ainda sem Joana Ribeiro. Depois da aprovação, `200` e `{"nome":"Joana Ribeiro","data":"2030-04-21"}` aparece uma vez
 - **Passo 12 (Gemini real):** em S1, `Até que horas a piscina funciona aos domingos?` → a `resposta` traz o fechamento `20h` (regulamento: "Aos domingos e feriados, a piscina funciona das 9h às 20h"). Os eventos de S1 contêm `functionCall` dos passos anteriores (ex.: `reservar_espaco`, `cancelar_reserva`, `autorizar_visitante`), e a checagem de capítulos devolve exatamente `['IV']`. A contagem N é anotada
-- **Passo 13 — eventos:** depois de `kill -INT` e de subir de novo sem restaurar, `GET /sessoes/{S1}/eventos` devolve N eventos e é igual ao salvo: `cmp <scratchpad>/eventos-s1-antes.json <scratchpad>/eventos-s1-depois.json` sem saída
+- **Passo 13 — eventos:** depois do Ctrl+C e de subir de novo sem restaurar, `GET /sessoes/{S1}/eventos` devolve N eventos e é igual ao salvo: `cmp <scratchpad>/eventos-s1-antes.json <scratchpad>/eventos-s1-depois.json` sem saída
 - **Passo 13 — nova mensagem (Gemini real):** em S1, `Quais são as minhas reservas agora?` → `200`, e a contagem de eventos fica maior que N
 - **Passo 13 — dados:** `GET /apartamentos/101/reservas` lista `quadra` `2030-04-06` e `salao-de-festas` `2030-04-20` e não lista `RSV-1377`. `GET /apartamentos/101/visitantes` lista Joana Ribeiro em `2030-04-21`. `GET /apartamentos/302/reservas` ainda lista `RSV-4821`
 - **Passo 13 — códigos:** os códigos das reservas criadas no fluxo são diferentes entre si e diferentes de `RSV-1377`, `RSV-4821` e `RSV-2950` (per `fundacao/TD-05`)
@@ -276,20 +266,20 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 
 ---
 
-### SI-05.9 — Executar o passo 14, as rodadas em ordem inversa e o passo 15
+### SI-05.9 — Executar o passo 14 e o passo 15
 
-**Description:** Fecha a rodada completa: a disputa simultânea oficial do passo 14, mais duas rodadas com o 201 disparando primeiro, para encerrar a pendência da ordem (per `entrega/TD-04`, revisão IC-1 (b)). Depois vem a consolidação do passo 15. A entrega só é dada como completa se a rodada inteira (passos 1–15) passar.
+**Description:** Fecha a rodada completa: a disputa simultânea do passo 14 e a consolidação do passo 15. A entrega só é dada como completa se a rodada inteira (passos 1–15) passar. As rodadas extras em ordem inversa saíram do plano: quem garante a exclusividade é o índice `UNIQUE` parcial em área e data, e ele vale igual para qualquer apartamento, seja quem disparar primeiro (revisão de simplificação de 2026-12-10).
 
 **Technical actions:**
 
-1. Passo 14 oficial: criar S3 com `{"apartamento":"101"}` e S4 com `{"apartamento":"201"}`. Em cada uma, enviar `Reserve o salão de festas para 2030-05-11.` e anotar os `id` pendentes. Disparar as duas aprovações num único comando: `curl … S3 … > <scratchpad>/a.txt & curl … S4 … > <scratchpad>/b.txt & wait`, com `-w '%{http_code}'` (per `confirmacao/TD-05`, `fundacao/TD-04`).
-2. Fazer duas rodadas extras em ordem inversa, cada uma com sessões novas do 101 e do 201: salão em `2030-05-18` e depois em `2030-05-25`, com o `curl` do 201 escrito e disparado primeiro (`curl … 201 … & curl … 101 … & wait`) (per `entrega/TD-04`, revisão IC-1 (b)).
-3. Passo 15:
+1. Passo 14 (usuário): criar S3 com `{"apartamento":"101"}` e S4 com `{"apartamento":"201"}`. Em cada uma, enviar `Reserve o salão de festas para 2030-05-11.` e anotar os `id` pendentes. Disparar as duas aprovações num único comando, com `-w '%{http_code}'`: `curl … S3 … & curl … S4 … & wait` (per `confirmacao/TD-05`, `fundacao/TD-04`). Claude confere as rotas de reservas do 101 e do 201.
+2. Opcional, se o usuário quiser mais confiança: repetir o passo 14 uma vez, em sessões novas e outra data (ex.: `2030-05-18`).
+3. Passo 15 (Claude):
    - Repetir as checagens estáticas do SI-05.5 (ações 1–4) sobre o estado final do repositório.
-   - Rodar de novo o `conferir_garantias.py` do SI-05.4 (seção Garantias apontando arquivos e trechos que existem).
+   - Refazer a conferência `grep -F` dos trechos da seção Garantias (SI-05.4).
    - Confirmar que nenhum código mudou depois da conferência: `git diff --stat -- src/` igual ao do fim do SI-05.4.
-4. Registrar no `progress.md` os passos 14 e 15 e as rodadas inversas (status, `resposta` da perdedora, soma das reservas por data) e fechar a tabela com o veredito: completa só se todas as linhas forem ok. Se alguma falhou, registrar como falha e corrigir antes da etapa (5), refazendo a conferência (3) e os passos afetados (per `entrega/TD-03`, revisão DG-1).
-5. Com a rodada toda ok, marcar no `CLAUDE.md` §11 os itens da Definition of Done já verificados localmente (`uv sync --locked`; `dados/`, `.env`, `.env.example`; G1–G5 e contrato com `curl`, reinício e disputa; README final; artefatos da fase). A checagem no clone do fork fica para o SI-05.10.
+4. Registrar no `progress.md` os passos 14 e 15 (status, `resposta` da perdedora, soma das reservas na data) e fechar a tabela com o veredito: completa só se todas as linhas forem ok. Se alguma falhou, registrar como falha e corrigir antes da etapa (5), refazendo a conferência (3) e os passos afetados (per `entrega/TD-03`, revisão DG-1).
+5. Com a rodada toda ok, marcar no `CLAUDE.md` §11 os itens da Definition of Done verificados (`uv sync --locked`; `dados/`, `.env`, `.env.example`; G1–G5 e contrato com `curl`, reinício e disputa; README final; artefatos da fase).
 
 **Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_
 
@@ -299,30 +289,23 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 
 - **Passo 14 (Gemini real):** S3 e S4 → `201`, e depois de `Reserve o salão de festas para 2030-05-11.` cada uma tem uma pendência `reservar_espaco` com `detalhes` `{"area":"salao-de-festas","data":"2030-05-11"}`
 - **Passo 14 — disputa:** as duas aprovações paralelas → `200` e `200` (nenhum `500`, nenhum `503`). `GET /apartamentos/101/reservas` + `GET /apartamentos/201/reservas` somam exatamente **uma** reserva `salao-de-festas` em `2030-05-11`. A `resposta` da perdedora é uma recusa amigável, sem código de reserva alheio nem número do outro apartamento
-- **Ordem inversa (2030-05-18 e 2030-05-25, 201 primeiro):** em cada rodada, as duas aprovações → `200`, e os dois apartamentos somam exatamente uma reserva do salão na data
 - **Passo 15 — repositório:** as checagens do SI-05.5 repetem os mesmos resultados (`uv sync --locked` ok, `google-adk==2.15.1`, `dados/` sem diff contra `be87e1d`, nenhuma `AIza` no histórico, nenhuma tool com `apartamento`, principal sem regulamento, índice parcial presente)
-- **Passo 15 — README:** `conferir_garantias.py README.md` → `0 falhas`, e `grep -n '^## ' README.md` → Arquitetura, Garantias, Como rodar
-- O `progress.md` tem as linhas dos passos 14 e 15 e das duas rodadas inversas, mais o veredito final. Se o veredito não for "completa", a fase não avança para o SI-05.10
+- **Passo 15 — README:** a conferência `grep -F` dos trechos G1..G5 não acha nenhuma linha faltando, e `grep -n '^## ' README.md` → Arquitetura, Garantias, Como rodar
+- O `progress.md` tem as linhas dos passos 14 e 15 e o veredito final. Se o veredito não for "completa", a fase não avança para o SI-05.10
 - `CLAUDE.md` §11 tem marcados só os itens efetivamente verificados (`grep -c '^- \[x\]' CLAUDE.md` = itens confirmados no `progress.md`)
 
 ---
 
-### SI-05.10 — Publicar e conferir o passo 1 num clone do fork
+### SI-05.10 — Registrar, commitar e publicar
 
-**Description:** Etapas (5)–(7) da sequência. Depois que a rodada local passou, o usuário faz o commit e o push, e um clone novo do fork público prova que o que foi publicado sobe a partir do "Como rodar", com `dados/` intacto e nenhuma chave no histórico (per `entrega/TD-03`, revisões AMB-1 (b)/(c), DG-1 e AMB-2 (ii)).
+**Description:** Etapas (5) e (6) da sequência. Sem clone do fork: a rodada feita no repositório atual vale como verificação final (decisão do usuário, 2026-12-10, `entrega/TD-03`). O único risco de não usar um clone é o código depender de algum arquivo que não foi versionado. Esse risco é coberto conferindo, antes do commit, que não sobra arquivo não versionado em `src/` nem fora do lugar no projeto.
 
 **Technical actions:**
 
-1. Fazer o commit **só quando o usuário pedir** (etapa 5). Antes, rodar de novo `git diff --stat dados/` e `git diff --stat be87e1d HEAD -- dados/` (per `entrega/TD-03`, revisão AMB-2 (i)). O `git push` é do usuário, com `! git push`, porque está negado em `.claude/settings.json` (etapa 6, per CLAUDE.md §12).
-2. Parar a API de desenvolvimento (`kill -INT` no PID da porta 8000) e clonar o fork público numa pasta temporária do scratchpad (`<scratchpad>/clone-fork`). O `.env` vai para o clone sem ler o conteúdo. Se a permissão bloquear, quem copia é o usuário, com `! cp .env <scratchpad>/clone-fork/.env` (per `entrega/TD-03`, revisões AMB-1 (b) e (c)).
-3. No clone, seguir o "Como rodar" do README publicado: `uv sync --locked`, `uv run aurora-restaurar`, `uv run aurora-api` em background. Depois, conferir o passo 1 com os dois `GET` (per `entrega/TD-03`, revisão AMB-1 (b)).
-4. No clone, rodar `git diff --stat be87e1d HEAD -- dados/` e `git log -p --all | grep -c 'AIza'` (só a contagem, sem imprimir trechos), mais `git ls-files .env` (per `entrega/TD-03`, revisões AMB-1 (b) e AMB-2 (ii)).
-5. Encerrar:
-   - Parar a API do clone com `kill -INT`.
-   - Registrar o resultado no `progress.md` e marcar no `CLAUDE.md` §11 o que ficou pendente.
-   - No diretório de trabalho, rodar `uv run aurora-restaurar` para tirar os dados da rodada do `estado/`.
-
-   Se o clone mostrar uma falha que exija correção, a correção pede novo commit, novo push e nova checagem no clone (per `entrega/TD-03`, revisão DG-1). O registro do resultado em `progress.md`/`CLAUDE.md` não muda código, README nem `dados/` e vai num commit de documentação, quando o usuário pedir.
+1. Antes do commit, conferir `git diff --stat dados/` e `git diff --stat be87e1d HEAD -- dados/` (as duas vazias) e `git ls-files --others --exclude-standard` (nada em `src/`, e `pyproject.toml`/`uv.lock` versionados) (per `entrega/TD-03`, revisão AMB-2 (i)).
+2. Fazer o commit **só quando o usuário pedir** (etapa 5): README final, `docs/enunciado.md`, `CLAUDE.md`, `src/aurora/api.py` e os artefatos da fase.
+3. O `git push` é do usuário, com `! git push`, porque está negado em `.claude/settings.json` (etapa 6, per CLAUDE.md §12). O usuário confere no GitHub que o repositório está público e que a `main` mostra o README final.
+4. Com a API parada (Ctrl+C do usuário), Claude roda `uv run aurora-restaurar` para tirar os dados da rodada do `estado/`. Se depois do push aparecer uma falha que exija correção, ela pede novo commit e novo push (per `entrega/TD-03`, revisão DG-1).
 
 **Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_
 
@@ -330,13 +313,10 @@ Entregar o repositório pronto para o avaliador, sem funcionalidade nova: o `REA
 
 **Acceptance criteria:**
 
+- Antes do commit, `git ls-files --others --exclude-standard src/` → sem saída, e as duas conferências de `dados/` → sem saída
 - O commit inclui o README final, `docs/enunciado.md`, `CLAUDE.md`, `src/aurora/api.py` e os artefatos da fase: `git show --stat HEAD` lista esses arquivos e não lista nada em `dados/` nem `.env`
-- No clone, `uv sync --locked; echo "saida=$?"` → `saida=0`
-- No clone, depois de `uv run aurora-restaurar` e `uv run aurora-api`: `curl -s localhost:8000/apartamentos/101/reservas` lista `RSV-1377`, e `curl -s localhost:8000/apartamentos/302/visitantes` lista `Marina Duarte` (passo 1)
-- No clone, `git diff --stat be87e1d HEAD -- dados/` → sem saída, `git log -p --all | grep -c 'AIza'` → `0` e `git ls-files .env` → sem saída
-- No clone, `README.md` tem `## Arquitetura`, `## Garantias` e `## Como rodar`, e `conferir_garantias.py <scratchpad>/clone-fork/README.md` (rodado com os caminhos relativos ao clone) → `0 falhas`
-- Depois do encerramento, a porta 8000 está livre (`curl -s -o /dev/null -w '%{http_code}' localhost:8000/apartamentos/101/reservas` → `000`) e o `estado/` do diretório de trabalho está restaurado (101 só com `RSV-1377` ao subir de novo)
-- O `progress.md` registra o resultado da checagem no clone (passo 1, `dados/`, chave), e o `CLAUDE.md` §11 tem todos os itens marcados só se tudo passou
+- Depois do push do usuário, `git status -sb` não mostra `ahead` em relação a `origin/main`
+- `uv run aurora-restaurar` sai com código 0 depois do encerramento
 
 ---
 
@@ -362,14 +342,14 @@ SI-05.1 (root) — mudança de código da TD-05, etapa (1)
     └── SI-05.3 — depends on SI-05.2 (README.md recriado só depois de mover o enunciado) + SI-05.1 (Como rodar descreve a subida sem chave)
         └── SI-05.4 — depends on SI-05.3 (seção Garantias entra no README criado) + SI-05.1 (trechos de api.py na versão final)
             └── SI-05.5 — depends on SI-05.4 (rodada só com README e código finais; etapas (1)–(3) concluídas)
-                └── SI-05.6 — depends on SI-05.5 (script roda sobre o estado restaurado)
+                └── SI-05.6 — depends on SI-05.5 (rodada manual parte do estado restaurado)
                     └── SI-05.7 — depends on SI-05.6 + SI-05.5 (passos 1–9)
                         └── SI-05.8 — depends on SI-05.7 (S1 e estado dos passos 1–9; reinício no passo 13)
-                            └── SI-05.9 — depends on SI-05.8 (passo 14, ordem inversa, passo 15, veredito)
-                                └── SI-05.10 — depends on SI-05.9 (commit/push pelo usuário e checagem no clone do fork só com veredito "completa")
+                            └── SI-05.9 — depends on SI-05.8 (passo 14, passo 15, veredito)
+                                └── SI-05.10 — depends on SI-05.9 (commit e push pelo usuário só com veredito "completa")
 ```
 
-Cadeia linear porque a sequência da fase é obrigatória (`entrega/TD-03`, revisão DG-1: código → enunciado/CLAUDE.md/README → conferência dos trechos → rodada → commit → push → clone). Uma correção feita depois do SI-05.4 refaz o SI-05.4 (conferência) e os passos afetados dos SI-05.7–05.9. Uma correção depois do push do SI-05.10 exige novo commit, novo push e nova checagem no clone.
+Cadeia linear porque a sequência da fase é obrigatória (`entrega/TD-03`, revisão DG-1: código → enunciado/CLAUDE.md/README → conferência dos trechos → rodada → commit → push). Uma correção feita depois do SI-05.4 refaz a conferência `grep -F` dos trechos do arquivo mudado e os passos afetados dos SI-05.7–05.9. Uma correção depois do push exige novo commit e novo push.
 
 ---
 
@@ -380,23 +360,23 @@ Cadeia linear porque a sequência da fase é obrigatória (`entrega/TD-03`, revi
 - [ ] SI-05.3 — Escrever o README final: Arquitetura e Como rodar
 - [ ] SI-05.4 — Escrever a seção Garantias com trechos literais e conferi-los com grep -F
 - [ ] SI-05.5 — Conferir o repositório e restaurar os dados antes da rodada
-- [ ] SI-05.6 — Preparar o script de apoio da rodada no scratchpad
+- [ ] SI-05.6 — Combinar a rodada manual e as checagens de apoio
 - [ ] SI-05.7 — Executar os passos 1 a 9 do fluxo do avaliador
 - [ ] SI-05.8 — Executar os passos 10 a 13, com o reinício da API
-- [ ] SI-05.9 — Executar o passo 14, as rodadas em ordem inversa e o passo 15
-- [ ] SI-05.10 — Publicar e conferir o passo 1 num clone do fork
+- [ ] SI-05.9 — Executar o passo 14 e o passo 15
+- [ ] SI-05.10 — Registrar, commitar e publicar
 
 **Verificação real:**
 
-- [ ] `uv sync --locked` ok (diretório de trabalho e clone do fork), com `google-adk==2.15.1` no `pyproject.toml`
-- [ ] `git diff --stat dados/` vazio e `git diff --stat be87e1d HEAD -- dados/` vazio (diretório de trabalho e clone do fork)
+- [ ] `uv sync --locked` ok, com `google-adk==2.15.1` no `pyproject.toml`
+- [ ] `git diff --stat dados/` vazio e `git diff --stat be87e1d HEAD -- dados/` vazio
 - [ ] Nenhuma chave versionada: `git ls-files .env` vazio, `git log -p --all | grep -c 'AIza'` → `0`, `.env.example` só com `GOOGLE_API_KEY=` e `GOOGLE_GENAI_USE_ENTERPRISE=`
 - [ ] `GOOGLE_API_KEY= uv run aurora-api` sai com código 1 e mensagem clara, sem traceback; com a chave, a API sobe com `uv run aurora-api` e responde em `http://localhost:8000`
-- [ ] `README.md` com `## Arquitetura`, `## Garantias` (G1–G5 com trechos conferidos por `grep -F`, `0 falhas`) e `## Como rodar`; enunciado idêntico em `docs/enunciado.md`
-- [ ] Passo 1 — `uv run aurora-restaurar` + `uv run aurora-api`: `curl -s localhost:8000/apartamentos/101/reservas` com `RSV-1377` e `curl -s localhost:8000/apartamentos/302/visitantes` com Marina Duarte (local e no clone do fork)
+- [ ] `README.md` com `## Arquitetura`, `## Garantias` (G1–G5 com trechos conferidos por `grep -F`) e `## Como rodar`; enunciado idêntico em `docs/enunciado.md`
+- [ ] Passo 1 — `uv run aurora-restaurar` + `uv run aurora-api`: `curl -s localhost:8000/apartamentos/101/reservas` com `RSV-1377` e `curl -s localhost:8000/apartamentos/302/visitantes` com Marina Duarte (no repositório atual)
 - [ ] Passos 2–9 — sessão S1, G2 nos passos 3–4, cancelamento e quadra sem confirmação (5–6), negar/aprovar/`409` (7–9), `404` de sessão inexistente (**requer chave Gemini real**)
 - [ ] Passos 10–12 — salão ocupado sem vazar `RSV-4821` nem o `302` isolado, Joana Ribeiro só depois da aprovação, piscina aos domingos até as `20h` com eventos só do capítulo `IV` (**requer chave Gemini real**)
-- [ ] Passo 13 (G3) — reiniciar a API (`kill -INT` + `uv run aurora-api`, sem restaurar): eventos de S1 iguais (`cmp`), nova mensagem `200` com mais eventos, reservas/visitantes preservados e códigos sem repetição
-- [ ] Passo 14 (G5) — dois `curl … &` simultâneos: `200` + `200` e exatamente uma reserva do salão em `2030-05-11`; repetido em ordem inversa (201 primeiro) em `2030-05-18` e `2030-05-25`
+- [ ] Passo 13 (G3) — reiniciar a API (Ctrl+C + `uv run aurora-api`, sem restaurar): eventos de S1 iguais (`cmp`), nova mensagem `200` com mais eventos, reservas/visitantes preservados e códigos sem repetição
+- [ ] Passo 14 (G5) — dois `curl … &` simultâneos: `200` + `200` e exatamente uma reserva do salão em `2030-05-11`
 - [ ] Passo 15 — checagens estáticas do repositório e seção Garantias apontando trechos que existem
 - [ ] `progress.md` com a tabela passo → verificação → evidência e veredito "completa"; `CLAUDE.md` §8 e §11 sincronizados

@@ -3,7 +3,7 @@
     "projectName": "Residencial Aurora — Assistente virtual do condomínio (MBA, Google ADK)",
     "lastUpdate": "2026-12-10",
     "branch": "main",
-    "overview": "Projeto de MBA (não vai para produção): API FastAPI que expõe um agente principal (aurora) + especialistas (reservas, visitantes, regulamento) em Google ADK série 2 (google-adk==2.15.1, modelo gemini-3.5-flash-lite) para reservas de áreas comuns, visitantes e dúvidas do regulamento de um condomínio fictício. O README.md é a fonte da verdade (requisitos, contrato de API, garantias G1-G5). O trabalho segue o pipeline de planejamento em docs/workflow.md + .claude/skills/ (research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement), organizado em 5 fases (docs/project-plan.md). Fases 01 (fundação), 02 (sessões persistidas, agentes, rotas), 03 (confirmação G1 + disputa G5) e 04 (regulamento G4) estão implementadas, verificadas com Gemini real e commitadas na main (último commit de código 9fabb7b; progress.md das quatro fases completed). Falta a Fase 05 (entrega: README final, verificação dos 15 passos, restauração do estado).",
+    "overview": "Projeto de MBA (não vai para produção): API FastAPI que expõe um agente principal (aurora) + especialistas (reservas, visitantes, regulamento) em Google ADK série 2 (google-adk==2.15.1, modelo gemini-3.5-flash-lite) para reservas de áreas comuns, visitantes e dúvidas do regulamento de um condomínio fictício. O README.md é a fonte da verdade (requisitos, contrato de API, garantias G1-G5) até a Fase 05 movê-lo para docs/enunciado.md. O trabalho segue o pipeline de planejamento em docs/workflow.md + .claude/skills/ (research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement), organizado em 5 fases (docs/project-plan.md). Fases 01 a 04 estão implementadas, verificadas com Gemini real e commitadas na main (último commit de código 9fabb7b). Falta a Fase 05 (entrega): planejada (4ed518e) e simplificada em 2026-12-10 (alterações em staging, ainda não commitadas): verificação no repositório atual, sem clone do fork, com o usuário rodando os 15 passos à mão e Claude fazendo só checagens de leitura.",
     "importantDocumentationFiles": [
       {
         "path": "README.md",
@@ -104,6 +104,22 @@
       {
         "path": "docs/phases/phase-04-regulamento/progress.md",
         "purpose": "Registro SI a SI da Fase 04 (completed, 5/5) com a verificação real via curl/Gemini: passo 12 (piscina aos domingos 9h às 20h, eventos só com o capítulo IV), regressão dos passos 2-11, reinício (70 eventos iguais), limite de um capítulo (S6) e temp: fora do sessoes.db (S5), mais a seção de verificação final e seguimentos."
+      },
+      {
+        "path": "docs/decisions/technical-decisions-entrega.md",
+        "purpose": "TDs da Fase 05 (decididas): TD-01 enunciado movido para docs/enunciado.md com aviso só no CLAUDE.md; TD-02 Garantias citam arquivo + símbolo + trecho literal conferido com grep -F; TD-03 verificação no repositório atual (revisão de simplificação 2026-12-10: sem clone local nem do fork); TD-04 rodada manual pelo usuário com checagens de leitura por Claude (revisão 2026-12-10: sem script rodada.py, sem rodadas em ordem inversa do passo 14); TD-05 aurora-api sai com código 1 sem GOOGLE_API_KEY."
+      },
+      {
+        "path": "docs/phases/phase-05-entrega/context.md",
+        "purpose": "Contexto consolidado da Fase 05. Ainda cita 'clone limpo' e 'ordem inversa' (anterior à simplificação); plano e TDs prevalecem."
+      },
+      {
+        "path": "docs/phases/phase-05-entrega/validation.md",
+        "purpose": "Validação da Fase 05: status clean."
+      },
+      {
+        "path": "docs/phases/phase-05-entrega/phase-05-entrega.md",
+        "purpose": "Plano executável da Fase 05 (editado em 2026-12-10): SI-05.1 chave na subida; SI-05.2 docs/enunciado.md + CLAUDE.md; SI-05.3/05.4 README final (Arquitetura, Garantias com grep -F, Como rodar); SI-05.5 checagens do repo + aurora-restaurar; SI-05.6 divisão da rodada manual (usuário roda curl, Claude só GET); SI-05.7-05.9 passos 1-15; SI-05.10 commit (quando pedir) + push pelo usuário, sem clone."
       }
     ],
     "implementedFeatures": [
@@ -179,25 +195,26 @@
       }
     ],
     "whereDevelopmentStopped": {
-      "inProgress": "Nada em andamento: Fases 01-04 implementadas, verificadas e commitadas (código em 9fabb7b). Resta a Fase 05 (entrega), ainda sem plano gerado (/research 05 -> /plan-context 05 -> ... -> /implement).",
+      "inProgress": "Fase 05 (entrega) planejada e simplificada: phase-05-entrega.md e technical-decisions-entrega.md editados em 2026-12-10 e em staging, não commitados. Implementação não iniciada (sem progress.md).",
       "nextSteps": [
-        "Gerar o pipeline da Fase 05 (/research 05, /plan-context 05, /plan-validate <-> /plan-resolve até clean, /plan-build 05) e implementar com /implement 05",
-        "Fase 05: README final substituindo o enunciado (Arquitetura, Garantias com arquivo+trecho reais, Como rodar), verificação dos 15 passos do avaliador (incluindo o 14, disputa, com ordem inversa dos curl), uv sync --locked, git diff --stat dados/ vazio",
-        "Rodar uv run aurora-restaurar antes da entrega: estado/ tem dados de teste das Fases 03 e 04 (RSV-4844/RSV-4845, Joana Ribeiro etc.)",
-        "Decidir o que fazer com GOOGLE_API_KEY ausente: falhar cedo na subida ou manter o 500 (pendência do PROXIMOS_PASSOS.md)",
-        "Decisão de produto: perguntas sobre taxa de reserva recebem 'o regulamento não trata disso' (a taxa vive no código: salão 150, churrasqueira 80); decidir se a aurora/reservas passa a informar a taxa",
-        "Considerar adicionar 'src/aurora/agentes/.adk/' ao .gitignore"
+        "Opcional: commitar a simplificação do plano da Fase 05 (quando o usuário pedir)",
+        "Rodar /implement 05 seguindo docs/phases/phase-05-entrega/phase-05-entrega.md",
+        "SI-05.1: main() de src/aurora/api.py sai com código 1 e mensagem em stderr se GOOGLE_API_KEY vazia",
+        "SI-05.2: git mv README.md docs/enunciado.md e reapontar o CLAUDE.md (§1, §3, §6, §10)",
+        "SI-05.3/05.4: README final (Arquitetura, Garantias com trechos literais conferidos via grep -F, Como rodar) e CLAUDE.md §8 sincronizado",
+        "SI-05.5: checagens do repo (uv sync --locked, git diff --stat be87e1d HEAD -- dados/, AIza no histórico, nenhuma tool com apartamento, principal sem regulamento) + uv run aurora-restaurar, deixando a porta 8000 livre",
+        "SI-05.6 a 05.9: usuário sobe a API no próprio terminal e roda os 15 passos com curl (Ctrl+C no passo 13), informando session_id/status/respostas; Claude faz só GET (vazamento nos eventos, 302 isolado, capítulos ['IV'], contagem e cmp antes/depois do reinício, rotas de verificação) e registra em progress.md",
+        "SI-05.10: conferir arquivos não versionados em src/, commit quando o usuário pedir, '! git push' pelo usuário, conferir no GitHub que o repo está público, aurora-restaurar no fim"
       ],
       "pendingTechnicalDebts": [
-        "G4 concluído; sem pendência técnica de regulamento. Ressalva aceita: se o modelo chamar dois capítulos em paralelo no mesmo passo, a segunda chamada pode não enxergar o temp: da primeira (não ocorreu nos testes; abrir nova revisão de regulamento/TD-02 se acontecer)",
-        "Pendências duplicadas: com pendência aberta, o modelo re-delega a ação a cada mensagem e cria outra pendência (confirmacao/TD-04 aceita); mitigar na instrução da aurora ou abrir TD se incomodar",
+        "Ressalva aceita do G4: se o modelo chamar dois capítulos em paralelo no mesmo passo, a segunda chamada pode não enxergar o temp: da primeira (não ocorreu nos testes)",
+        "Pendências duplicadas: com pendência aberta, o modelo re-delega a ação e cria outra pendência (confirmacao/TD-04 aceita); na rodada, negar as sobras. Ponto mais frágil: visitante aprovado duas vezes grava duas linhas",
         "Texto do modelo após aprovar ainda fala em 'pendente de confirmação' embora o dado esteja gravado (só UX)",
-        "Disputa do passo 14 testada só com o curl do 101 saindo primeiro (venceu as 3 rodadas); a exclusividade vem do índice parcial UNIQUE, ordem inversa não testada",
-        "Latência: uma chamada do Gemini passou de 2 min (retry do Gemini em MODELO, até 4 tentativas)",
-        "Chave ausente -> ValueError 'No API key was provided' -> 500 em POST /mensagens",
+        "Latência: uma chamada do Gemini passou de 2 min (retry do Gemini, até 4 tentativas); usar curl sem --max-time",
         "Aviso do ADK: App 'aurora' can transfer between agents but has no context_cache_config (só otimização; sem ação)",
-        "README final (Arquitetura/Garantias/Como rodar) só na Fase 05, substituindo o enunciado",
-        "Registrar no README final o motivo da topologia (Option B), do modelo gemini-3.5-flash-lite e da retomada sem ResumabilityConfig"
+        "Chave ausente ainda gera 500 em POST /mensagens até o SI-05.1",
+        "Confirmar que o repositório no GitHub é público (e, de preferência, fork do repositório base): o primeiro commit be87e1d parece cópia do base",
+        "context.md da Fase 05 desatualizado em relação à simplificação (mantido como histórico)"
       ]
     },
     "endpointsAndAPIs": {
@@ -243,14 +260,17 @@
       "Commits só quando o usuário pedir; git push bloqueado por .claude/settings.json (regra deny) até pedido explícito na entrega final",
       "Nenhuma tool aceita apartamento do modelo: lê tool_context.state['apartamento']; resultados de tool não podem conter dados de outros apartamentos (entram nos eventos)",
       "Confira APIs do ADK 2.15.1 no .venv/Context7 antes de usar (ex.: SqliteSessionService importado de google.adk.sessions.sqlite_session_service; ToolContext = alias de Context)",
-      "Derrubar a API para testar reinício: kill -INT no PID da porta 8000 (pkill -f casa com o próprio shell)",
       "Pendências de confirmação não têm tabela própria: são derivadas dos eventos da sessão (function_call adk_request_confirmation sem function_response de mesmo id); o id exposto é o do pedido (adk-<uuid>)",
       "Helpers de teste curl: não ler nem imprimir o valor da chave do .env (nem para procurá-la em arquivos); checar vazamento por padrão (ex.: AIza)",
       "Foreground sleep é bloqueado no ambiente: para esperar chamadas lentas do Gemini use run_in_background com until-loop",
       "Nunca aprovar pendência duplicada: negar (confirmado=false) as sobras para não executar duas vezes",
       "Sub-agents single_turn sempre com disallow_transfer_to_parent=True e disallow_transfer_to_peers=True (senão o ADK 2.15.1 ainda dá transfer_to_agent ao pai e causa laço de delegação)",
       "Limites de acesso a dados moram na tool (ex.: um capítulo do regulamento por invocação via temp:, que nunca é persistido nem aparece nos eventos); tool devolve só o trecho pedido porque o retorno vai inteiro para os eventos",
-      "Script de checagem de G4 (scratchpad, fora do repo): carrega aurora.regulamento.CAPITULOS e lista os capítulos com alguma linha >=40 caracteres presente nos eventos; esperado ['IV'] após o passo 12"
+      "Script de checagem de G4 (scratchpad, fora do repo): carrega aurora.regulamento.CAPITULOS e lista os capítulos com alguma linha >=40 caracteres presente nos eventos; esperado ['IV'] após o passo 12",
+      "Fase 05: verificação final no repositório atual, sem clone do fork; o usuário roda os passos do avaliador e Claude não chama o modelo durante a rodada (só GET em eventos e rotas de verificação)",
+      "Seção Garantias do README cita arquivo + símbolo + trecho literal, sem número de linha; conferir cada linha com grep -F após qualquer mudança de código",
+      "dados/ conferido contra o commit do enunciado: git diff --stat be87e1d HEAD -- dados/ (saída vazia = ok)",
+      "Derrubar a API para testar reinício: kill -INT no PID da porta 8000 (pkill -f casa com o próprio shell); na rodada da Fase 05 o Ctrl+C é do usuário"
     ]
   }
 }
