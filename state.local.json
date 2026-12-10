@@ -1,9 +1,9 @@
 {
   "projectState": {
     "projectName": "Residencial Aurora — Assistente virtual do condomínio (MBA, Google ADK)",
-    "lastUpdate": "2026-12-09",
+    "lastUpdate": "2026-12-10",
     "branch": "main",
-    "overview": "Projeto de MBA (não vai para produção): API FastAPI que expõe um agente principal (aurora) + especialistas (reservas, visitantes) em Google ADK série 2 (google-adk==2.15.1, modelo gemini-3.5-flash-lite) para reservas de áreas comuns e visitantes de um condomínio fictício. O README.md é a fonte da verdade (requisitos, contrato de API, garantias G1-G5). O trabalho segue o pipeline de planejamento em docs/workflow.md + .claude/skills/ (research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement), organizado em 5 fases (docs/project-plan.md). Fases 01 (fundação), 02 (sessões persistidas, agentes, rotas) e 03 (confirmação G1 + disputa G5) estão implementadas, verificadas com Gemini real e commitadas na main (último commit e047d5f; progress.md das três fases completed). Fase 04 (regulamento, G4) está planejada (TDs, context.md, validation.md clean e plano phase-04-regulamento.md com SI-04.1..04.5, ainda não commitados) e aguarda /implement; depois vem a Fase 05 (entrega/README final).",
+    "overview": "Projeto de MBA (não vai para produção): API FastAPI que expõe um agente principal (aurora) + especialistas (reservas, visitantes, regulamento) em Google ADK série 2 (google-adk==2.15.1, modelo gemini-3.5-flash-lite) para reservas de áreas comuns, visitantes e dúvidas do regulamento de um condomínio fictício. O README.md é a fonte da verdade (requisitos, contrato de API, garantias G1-G5). O trabalho segue o pipeline de planejamento em docs/workflow.md + .claude/skills/ (research -> plan-context -> plan-validate -> plan-resolve -> plan-build -> implement), organizado em 5 fases (docs/project-plan.md). Fases 01 (fundação), 02 (sessões persistidas, agentes, rotas), 03 (confirmação G1 + disputa G5) e 04 (regulamento G4) estão implementadas, verificadas com Gemini real e commitadas na main (último commit de código 9fabb7b; progress.md das quatro fases completed). Falta a Fase 05 (entrega: README final, verificação dos 15 passos, restauração do estado).",
     "importantDocumentationFiles": [
       {
         "path": "README.md",
@@ -99,7 +99,11 @@
       },
       {
         "path": "docs/phases/phase-04-regulamento/phase-04-regulamento.md",
-        "purpose": "Plano executável da Fase 04: SI-04.1 índice por capítulo (src/aurora/regulamento.py), SI-04.2 tool consultar_regulamento, SI-04.3 especialista regulamento + roteamento na aurora, SI-04.4 verificação G4 no passo 12, SI-04.5 limite de um capítulo e descarte do temp: entre mensagens."
+        "purpose": "Plano executável da Fase 04 (já implementado integralmente): SI-04.1 índice por capítulo (src/aurora/regulamento.py), SI-04.2 tool consultar_regulamento, SI-04.3 especialista regulamento + roteamento na aurora, SI-04.4 verificação G4 no passo 12, SI-04.5 limite de um capítulo e descarte do temp: entre mensagens."
+      },
+      {
+        "path": "docs/phases/phase-04-regulamento/progress.md",
+        "purpose": "Registro SI a SI da Fase 04 (completed, 5/5) com a verificação real via curl/Gemini: passo 12 (piscina aos domingos 9h às 20h, eventos só com o capítulo IV), regressão dos passos 2-11, reinício (70 eventos iguais), limite de um capítulo (S6) e temp: fora do sessoes.db (S5), mais a seção de verificação final e seguimentos."
       }
     ],
     "implementedFeatures": [
@@ -162,19 +166,30 @@
           "src/aurora/api.py"
         ],
         "notes": "Verificado com Gemini real: aprovação depois de reiniciar a API executa uma única vez (eventos idênticos via cmp antes/depois); negar não grava; reenvio de id e id inexistente/de outra sessão = 409; três disputas simultâneas (101 x 201, salão 2030-05-11/18/25) = 200 nas duas e exatamente uma reserva, perdedora com 'data indisponível'; lock de 70s em sessoes.db = 503 sem 500."
+      },
+      {
+        "name": "Fase 04 — Regulamento consultado por tool (G4)",
+        "summary": "src/aurora/regulamento.py indexa dados/regulamento.md por capítulo ('## Capítulo <romano>: <título>', 14 capítulos, IV = Piscina; sem título/preâmbulo) e expõe CAPITULOS e sumario(). Tool consultar_regulamento(capitulo, tool_context) devolve {ok, capitulo, titulo, texto} de um capítulo e recusa um segundo capítulo diferente na mesma invocação via temp:regulamento_capitulo (código, não prompt). Novo especialista 'regulamento' (LlmAgent single_turn, só ele tem a tool, instrução com o sumário de títulos) em sub_agents da aurora, que não recebe regulamento nem sumário nas instruções (960 caracteres).",
+        "mainFiles": [
+          "src/aurora/regulamento.py",
+          "src/aurora/agentes/tools.py",
+          "src/aurora/agentes/agent.py"
+        ],
+        "notes": "Verificado com Gemini real: passo 12 responde 'das 9h às 20h' e os eventos de S1 (70) só contêm o capítulo IV (script de checagem imprime ['IV']); S5 (cachorro VIII, depois piscina IV) imprime ['IV','VIII'], provando que o temp: não persiste entre mensagens; S6 (dois assuntos) teve a segunda consulta (IX) recusada pelo código. temp: nunca chega ao sessoes.db nem aos eventos (ADK corta o delta temp: antes de persistir). Correção feita no SI-04.3: reservas, visitantes e regulamento têm disallow_transfer_to_parent/peers=True, pois um single_turn ainda recebia transfer_to_agent para o pai e gerava laço de ~30 voltas em perguntas fora do regulamento. Importado como indice_regulamento em agent.py para não colidir com o agente 'regulamento'."
       }
     ],
     "whereDevelopmentStopped": {
-      "inProgress": "Fase 04 planejada (validation clean, plano gerado, arquivos em stage mas não commitados); implementação ainda não iniciada.",
+      "inProgress": "Nada em andamento: Fases 01-04 implementadas, verificadas e commitadas (código em 9fabb7b). Resta a Fase 05 (entrega), ainda sem plano gerado (/research 05 -> /plan-context 05 -> ... -> /implement).",
       "nextSteps": [
-        "Rodar /implement 04 (SI-04.1 a SI-04.5), conferindo no /implement o alcance do temp: com single_turn; verificar passo 12 (horário de fechamento da piscina aos domingos) e ausência de outros capítulos nos eventos; registrar progress.md",
-        "Fase 05: README final (Arquitetura/Garantias/Como rodar), verificação dos 15 passos, uv sync --locked, git diff --stat dados/",
-        "Rodar uv run aurora-restaurar antes da entrega: estado/ tem dados de teste da Fase 03",
+        "Gerar o pipeline da Fase 05 (/research 05, /plan-context 05, /plan-validate <-> /plan-resolve até clean, /plan-build 05) e implementar com /implement 05",
+        "Fase 05: README final substituindo o enunciado (Arquitetura, Garantias com arquivo+trecho reais, Como rodar), verificação dos 15 passos do avaliador (incluindo o 14, disputa, com ordem inversa dos curl), uv sync --locked, git diff --stat dados/ vazio",
+        "Rodar uv run aurora-restaurar antes da entrega: estado/ tem dados de teste das Fases 03 e 04 (RSV-4844/RSV-4845, Joana Ribeiro etc.)",
         "Decidir o que fazer com GOOGLE_API_KEY ausente: falhar cedo na subida ou manter o 500 (pendência do PROXIMOS_PASSOS.md)",
+        "Decisão de produto: perguntas sobre taxa de reserva recebem 'o regulamento não trata disso' (a taxa vive no código: salão 150, churrasqueira 80); decidir se a aurora/reservas passa a informar a taxa",
         "Considerar adicionar 'src/aurora/agentes/.adk/' ao .gitignore"
       ],
       "pendingTechnicalDebts": [
-        "G4: plano pronto mas tool/especialista de regulamento ainda não implementados; passo 12 não verificado",
+        "G4 concluído; sem pendência técnica de regulamento. Ressalva aceita: se o modelo chamar dois capítulos em paralelo no mesmo passo, a segunda chamada pode não enxergar o temp: da primeira (não ocorreu nos testes; abrir nova revisão de regulamento/TD-02 se acontecer)",
         "Pendências duplicadas: com pendência aberta, o modelo re-delega a ação a cada mensagem e cria outra pendência (confirmacao/TD-04 aceita); mitigar na instrução da aurora ou abrir TD se incomodar",
         "Texto do modelo após aprovar ainda fala em 'pendente de confirmação' embora o dado esteja gravado (só UX)",
         "Disputa do passo 14 testada só com o curl do 101 saindo primeiro (venceu as 3 rodadas); a exclusividade vem do índice parcial UNIQUE, ordem inversa não testada",
@@ -198,7 +213,7 @@
     },
     "relevantFileStructure": [
       "src/aurora/api.py — app FastAPI (lifespan com SqliteSessionService + Runner), pendencias_da_sessao/montar_resposta/executar_runner/responder, rotas de sessão, mensagens, confirmações e verificação, main()",
-      "src/aurora/agentes/agent.py — agentes aurora/reservas/visitantes (FunctionTool com require_confirmation), PluginFalhaDoModelo, App",
+      "src/aurora/agentes/agent.py — agentes aurora/reservas/visitantes/regulamento (FunctionTool com require_confirmation), PluginFalhaDoModelo, App",
       "src/aurora/agentes/tools.py — tools (apartamento via tool_context.state), _reserva_exige_confirmacao, autorizar_visitante",
       "src/aurora/armazenamento.py — schema SQLite, operações de reservas/visitantes, cancelamento, catálogo de áreas, restaurar_dados_iniciais()",
       "src/aurora/restaurar.py — comando aurora-restaurar",
@@ -206,10 +221,10 @@
       "dados/ — estado inicial imutável (não editar)",
       "estado/ — condominio.db (reservas/visitantes) e sessoes.db (sessões ADK), fora do git",
       "docs/project-plan.md — 5 fases",
-      "docs/phases/phase-NN-{slug}/ — context.md, validation.md, plano, progress.md por fase (01, 02 e 03 completas)",
+      "docs/phases/phase-NN-{slug}/ — context.md, validation.md, plano, progress.md por fase (01 a 04 completas)",
       "docs/decisions/technical-decisions-{slug}.md — TDs por tema",
       ".claude/skills/ — skills do pipeline",
-      "src/aurora/regulamento.py — (planejado, SI-04.1) índice do regulamento por capítulo"
+      "src/aurora/regulamento.py — índice do regulamento por capítulo (CAPITULOS, sumario()), lido pela tool consultar_regulamento"
     ],
     "usefulCommands": {
       "install": "uv sync",
@@ -232,7 +247,10 @@
       "Pendências de confirmação não têm tabela própria: são derivadas dos eventos da sessão (function_call adk_request_confirmation sem function_response de mesmo id); o id exposto é o do pedido (adk-<uuid>)",
       "Helpers de teste curl: não ler nem imprimir o valor da chave do .env (nem para procurá-la em arquivos); checar vazamento por padrão (ex.: AIza)",
       "Foreground sleep é bloqueado no ambiente: para esperar chamadas lentas do Gemini use run_in_background com until-loop",
-      "Nunca aprovar pendência duplicada: negar (confirmado=false) as sobras para não executar duas vezes"
+      "Nunca aprovar pendência duplicada: negar (confirmado=false) as sobras para não executar duas vezes",
+      "Sub-agents single_turn sempre com disallow_transfer_to_parent=True e disallow_transfer_to_peers=True (senão o ADK 2.15.1 ainda dá transfer_to_agent ao pai e causa laço de delegação)",
+      "Limites de acesso a dados moram na tool (ex.: um capítulo do regulamento por invocação via temp:, que nunca é persistido nem aparece nos eventos); tool devolve só o trecho pedido porque o retorno vai inteiro para os eventos",
+      "Script de checagem de G4 (scratchpad, fora do repo): carrega aurora.regulamento.CAPITULOS e lista os capítulos com alguma linha >=40 caracteres presente nos eventos; esperado ['IV'] após o passo 12"
     ]
   }
 }
