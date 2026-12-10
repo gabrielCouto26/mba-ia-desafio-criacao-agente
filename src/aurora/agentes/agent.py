@@ -1,9 +1,10 @@
-"""Agente principal `aurora`, especialistas `reservas` e `visitantes`, plugin de falha do modelo e App.
+"""Agente principal `aurora`, especialistas `reservas`, `visitantes` e `regulamento`, plugin de falha do modelo e App.
 
 Topologia (sessoes-agentes/TD-01 B): o principal enxerga cada especialista (mode="single_turn") como
 uma tool; o especialista roda na mesma sessão, executa as próprias tools e devolve o resultado ao
 principal, que responde ao morador. Nenhuma regra crítica mora nas instruções: apartamento, taxa e
-exclusividade são decididos pelo código (tools e armazenamento).
+exclusividade são decididos pelo código (tools e armazenamento). O regulamento (G4) não está em
+nenhuma instrução: só o especialista `regulamento` vê o sumário dos capítulos e consulta um por vez.
 """
 
 from google.adk.agents import LlmAgent
@@ -14,9 +15,10 @@ from google.adk.plugins import BasePlugin
 from google.adk.tools import FunctionTool
 from google.genai import errors, types
 
+from aurora import regulamento as indice_regulamento
 from aurora.agentes import tools
 
-# Modelo único dos três agentes (TD-09). O retry do cliente absorve 429/503 passageiros (TD-10).
+# Modelo único dos quatro agentes (TD-09). O retry do cliente absorve 429/503 passageiros (TD-10).
 MODELO = Gemini(
     model="gemini-3.5-flash-lite",
     retry_options=types.HttpRetryOptions(attempts=4, initial_delay=2, max_delay=20),
@@ -57,6 +59,8 @@ reservas = LlmAgent(
     name="reservas",
     model=MODELO,
     mode="single_turn",
+    disallow_transfer_to_parent=True,
+    disallow_transfer_to_peers=True,
     description=(
         "Especialista em reservas de áreas comuns (salão de festas, churrasqueira, quadra): "
         "lista as reservas do morador, consulta se uma área está livre ou ocupada numa data, "
@@ -83,6 +87,8 @@ visitantes = LlmAgent(
     name="visitantes",
     model=MODELO,
     mode="single_turn",
+    disallow_transfer_to_parent=True,
+    disallow_transfer_to_peers=True,
     description=(
         "Especialista em visitantes: lista os visitantes autorizados do apartamento do morador "
         "e autoriza a entrada de um visitante (nome e data)."
@@ -99,6 +105,29 @@ visitantes = LlmAgent(
     ],
 )
 
+regulamento = LlmAgent(
+    name="regulamento",
+    model=MODELO,
+    mode="single_turn",
+    disallow_transfer_to_parent=True,
+    disallow_transfer_to_peers=True,
+    description=(
+        "Especialista no regulamento interno do condomínio: responde dúvidas sobre regras "
+        "(horários, uso das áreas comuns, animais, obras, mudanças, garagem, lixo, penalidades)."
+    ),
+    instruction=(
+        "Você responde dúvidas sobre o regulamento interno do condomínio. "
+        "O regulamento tem estes capítulos (número romano — título):\n"
+        + indice_regulamento.sumario()
+        + "\nEscolha UM único capítulo, o do assunto da pergunta, e chame consultar_regulamento "
+        "com o número romano dele. Responda só com o que o trecho devolvido diz, trazendo horários e "
+        "valores exatos. Se nenhum capítulo trata do assunto, ou a tool recusar, diga que o regulamento "
+        "não trata disso, sem responder de memória. "
+        "Nunca cite capítulos que você não consultou."
+    ),
+    tools=[tools.consultar_regulamento],
+)
+
 root_agent = LlmAgent(
     name="aurora",
     model=MODELO,
@@ -106,11 +135,13 @@ root_agent = LlmAgent(
     instruction=(
         "Você é a assistente virtual do Residencial Aurora e conversa com um morador. "
         "Distribua o trabalho entre os especialistas: 'reservas' para áreas comuns e "
-        "'visitantes' para visitantes. Depois de receber o resultado do especialista, "
+        "'visitantes' para visitantes. Dúvidas sobre regras do condomínio (horários, uso das áreas comuns, "
+        "animais, obras, mudanças, garagem, lixo, penalidades) vão para o especialista 'regulamento' "
+        "e nunca são respondidas de memória. Depois de receber o resultado do especialista, "
         "responda você mesma ao morador, em português, de forma curta e amigável, "
         "usando apenas o que o especialista devolveu. " + _REGRAS_COMUNS
     ),
-    sub_agents=[reservas, visitantes],
+    sub_agents=[reservas, visitantes, regulamento],
 )
 
 # Sem ResumabilityConfig (confirmacao/TD-03): a retomada da confirmação funciona sem ela.

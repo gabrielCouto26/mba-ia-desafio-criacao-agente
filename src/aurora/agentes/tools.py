@@ -7,9 +7,10 @@ entram nos eventos).
 
 from google.adk.tools import ToolContext
 
-from aurora import armazenamento
+from aurora import armazenamento, regulamento
 
 _MSG_OCUPADO = "O sistema está ocupado no momento; tente de novo em instantes."
+_CHAVE_CAPITULO = "temp:regulamento_capitulo"
 
 
 def _apartamento(tool_context: ToolContext) -> str:
@@ -98,3 +99,25 @@ def cancelar_reserva(area: str, data: str, tool_context: ToolContext) -> dict:
     if resultado.motivo == "RESERVA_NAO_ENCONTRADA":
         return {"ok": False, "mensagem": "não encontrei reserva sua nesse espaço e data"}
     return {"ok": False, "mensagem": _MSG_OCUPADO}
+
+
+def consultar_regulamento(capitulo: str, tool_context: ToolContext) -> dict:
+    """Devolve o texto de UM capítulo do regulamento do condomínio.
+
+    Args:
+        capitulo: número romano do capítulo do sumário que trata do assunto (ex.: 'IV').
+    """
+    # G4: o retorno entra nos eventos, então carrega no máximo um capítulo e nunca outro.
+    romano = capitulo.strip().upper()
+    if romano not in regulamento.CAPITULOS:
+        return {"ok": False, "mensagem": "capítulo inexistente; use um número romano de I a XIV"}
+    # temp: vale só durante a invocação (o ADK não o persiste na sessão): um capítulo por pergunta.
+    ja_consultado = tool_context.state.get(_CHAVE_CAPITULO)
+    if ja_consultado and ja_consultado != romano:
+        return {
+            "ok": False,
+            "mensagem": "já consultei um capítulo nesta pergunta; pergunte um assunto por vez",
+        }
+    tool_context.state[_CHAVE_CAPITULO] = romano
+    titulo, texto = regulamento.CAPITULOS[romano]
+    return {"ok": True, "capitulo": romano, "titulo": titulo, "texto": texto}
