@@ -4,10 +4,10 @@ Projeto de MBA, não vai para produção. Objetivo: assistente virtual do condom
 
 ## 1. Fonte da verdade (prioridade máxima)
 
-- O `README.md` é o enunciado do desafio e a **fonte da verdade**. Cada requisito, garantia, regra de negócio, contrato de API e critério de aceite é **obrigatório**. Se não seguirmos o README, o projeto falha.
-- **Antes de planejar, implementar ou revisar qualquer coisa, releia as seções relevantes do README** (não confie na memória). Em caso de dúvida ou conflito, o README vence; este arquivo só resume.
-- Não edite o enunciado durante o desenvolvimento. Na entrega final o README é **substituído** por um com três seções: **Arquitetura**, **Garantias** (arquivo + trecho de código que existem de fato) e **Como rodar** (pré-requisitos, variáveis do `.env`, comando de subida, comando de restauração).
-- Ao terminar qualquer etapa, valide contra "Critérios de aceite" e o "Fluxo do avaliador" (15 passos) do README. Se uma verificação falharia, a entrega está incompleta: diga isso claramente.
+- O `docs/enunciado.md` (antigo `README.md`, movido na Fase 05 sem mudar nenhum byte) é o enunciado do desafio e a **fonte da verdade**. Cada requisito, garantia, regra de negócio, contrato de API e critério de aceite é **obrigatório**. Se não seguirmos o enunciado, o projeto falha. Nos artefatos de `docs/phases/`, `docs/decisions/` e nas skills de `.claude/skills/`, "README" no sentido de enunciado/fonte da verdade significa `docs/enunciado.md`.
+- **Antes de planejar, implementar ou revisar qualquer coisa, releia as seções relevantes do enunciado (`docs/enunciado.md`)** (não confie na memória). Em caso de dúvida ou conflito, o enunciado vence; este arquivo só resume.
+- Não edite o enunciado. Na entrega final o `README.md` da raiz é o documento de entrega, com três seções: **Arquitetura**, **Garantias** (arquivo + trecho de código que existem de fato) e **Como rodar** (pré-requisitos, variáveis do `.env`, comando de subida, comando de restauração).
+- Ao terminar qualquer etapa, valide contra "Critérios de aceite" e o "Fluxo do avaliador" (15 passos) do enunciado (`docs/enunciado.md`). Se uma verificação falharia, a entrega está incompleta: diga isso claramente.
 
 ## 2. Princípio
 
@@ -83,7 +83,7 @@ Porta `8000`, JSON. Rotas com `{session_id}` → `404` se a sessão não existe.
 - Eventos têm `author`, `invocation_id`, `actions.state_delta`, `actions.transfer_to_agent` etc.; `GET /eventos` deve serializar o conteúdo completo (ex.: `event.model_dump(mode="json")`), lembrando que tudo que a tool retorna vai para os eventos.
 
 **uv**
-- `uv init`, `uv add <pkg>`, `uv sync`, `uv lock`, `uv run <cmd>`. Para fixar versão exata: `uv add "google-adk==X.Y.Z"` (ou `--bounds exact`), conferindo o `==` no `pyproject.toml`; `uv.lock` já fixa o resolvido, mas o README exige a versão exata no projeto.
+- `uv init`, `uv add <pkg>`, `uv sync`, `uv lock`, `uv run <cmd>`. Para fixar versão exata: `uv add "google-adk==X.Y.Z"` (ou `--bounds exact`), conferindo o `==` no `pyproject.toml`; `uv.lock` já fixa o resolvido, mas o enunciado (`docs/enunciado.md`) exige a versão exata no projeto.
 - `uv sync --locked` falha se o lock estiver desatualizado (útil para checar o clone limpo).
 
 ## 7. Ambiente
@@ -92,11 +92,11 @@ Porta `8000`, JSON. Rotas com `{session_id}` → `404` se a sessão não existe.
 - Para usar o AI Studio (e não Vertex AI), o backend precisa estar em modo padrão. A flag que escolhe o backend mudou de nome entre versões (`GOOGLE_GENAI_USE_VERTEXAI` nas mais antigas, `GOOGLE_GENAI_USE_ENTERPRISE` na doc atual): confira o nome no ADK instalado em `.venv/` antes de colocá-la no `.env.example`.
 - Banco de estado em arquivo SQLite fora de `dados/` e no `.gitignore`.
 
-## 8. Comandos (preencher e manter sincronizado com o README final)
+## 8. Comandos (manter sincronizado com o README final)
 
-- Instalar: `uv sync`
-- Subir a API: `uv run aurora-api` (escuta em `http://localhost:8000`; cria o schema do SQLite em `estado/`, sem semear dados)
-- Restaurar dados iniciais: `uv run aurora-restaurar` (volta reservas e visitantes ao estado de `dados/`; o contador de código nunca diminui; não toca nas sessões)
+- Instalar: `uv sync` (`uv sync --locked` confere que o `uv.lock` está em dia)
+- Subir a API: `uv run aurora-api` (escuta em `http://localhost:8000`; cria o schema do SQLite em `estado/`, sem semear dados; sem `GOOGLE_API_KEY` sai com código 1 e mensagem em stderr, sem abrir a porta)
+- Restaurar dados iniciais: `uv run aurora-restaurar` (volta reservas e visitantes ao estado de `dados/`; o contador de código nunca diminui; não toca nas sessões; rodar antes da primeira subida)
 - Serviços externos: nenhum (SQLite em arquivo, `estado/`, ignorado pelo Git)
 - Execução sempre com `uv run ...`; adicione dependências com `uv add` (mantém `uv.lock` atualizado). Valide o clone limpo com `uv sync --locked`.
 
@@ -127,19 +127,19 @@ As skills foram adaptadas a este projeto (API sem interface, sem testes automati
 - **Loop de validação:** repita `/plan-validate` ↔ `/plan-resolve` até `validation.md` terminar com status `clean`. Só então `/plan-build`. Nunca implemente com `dirty`.
 - **Plano do projeto:** `/research NN` e `/plan-context NN` (modo fase) leem `docs/project-plan.md` (fases `## Fase NN — …` com Capacidades, Stack, Arquitetura Geral). Seções gerais ficam antes das fases.
 - **Pasta da fase** (`docs/phases/phase-NN-{slug}/`) é o contrato: `context.md`, `validation.md`, `phase-NN-{slug}.md`, `progress.md` e `library-refs.md` quando a fase fixa bibliotecas (aqui: `google-adk`, FastAPI, driver SQLite etc., com versões conferidas via Context7). Tarefas avulsas (modo task) ficam em `docs/tasks/task-{slug}/`.
-- **Testes nos SIs:** testes automatizados estão fora de escopo (README). No `/plan-build`, os SIs usam `**Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_` e trazem os passos de `curl` nos critérios de aceite. No `/implement`, a verificação real (seção 9) é registrada no `progress.md`.
+- **Testes nos SIs:** testes automatizados estão fora de escopo (`docs/enunciado.md`). No `/plan-build`, os SIs usam `**Tests:** _(empty — testes automatizados fora de escopo; verificação via curl)_` e trazem os passos de `curl` nos critérios de aceite. No `/implement`, a verificação real (seção 9) é registrada no `progress.md`.
 - **Plano:** organizado em Step Implementations (`SI-NN.1`, `SI-NN.2`, …) com Technical Specifications (Data Model, API Contracts, Authorization Matrix, Error Catalog; Events/Messages só se houver fila/eventos assíncronos), Dependency Map e Deliverables.
 - **Sub-agents** de `.claude/agents/` são usados pelas skills por baixo dos panos: não os invoque diretamente.
 - **Auxiliares:** `/plan-pipeline` (visão geral do pipeline), `/decide` (triagem de decisão em texto livre: revisar, substituir ou criar TD), `/plan-rule-author` (regras customizadas de validate/build/resolve), `/claude-md-improver`. `plan-phase` e `implement-phase` não fazem parte do pipeline de `docs/workflow.md`: prefira `/plan-build` e `/implement`.
-- **README continua acima de tudo:** cada estágio relê as seções relevantes do README; G1–G5, regras de negócio e contrato da API precisam aparecer nas decisões, na validação e no plano. Concluir um SI não dispensa a verificação real com `curl` (seção 9).
+- **O enunciado continua acima de tudo:** cada estágio relê as seções relevantes de `docs/enunciado.md`; G1–G5, regras de negócio e contrato da API precisam aparecer nas decisões, na validação e no plano. Concluir um SI não dispensa a verificação real com `curl` (seção 9).
 - Referência de formato: os templates das próprias skills (ex.: `.claude/skills/plan-build/templates/`).
 
 ## 11. Definition of Done (checklist final)
 
-- [ ] `uv sync --locked` ok; ADK fixado com versão exata (série 2, ≥ 2.2.0); `uv.lock` versionado
-- [ ] `git diff --stat dados/` vazio; `.env` não versionado; `.env.example` com os nomes das variáveis
-- [ ] Garantias G1 a G5 e contrato da API (seções 4 e 5) exercitados com `curl`, incluindo reinício e disputa simultânea
-- [ ] README final com **Arquitetura**, **Garantias** (arquivos/trechos reais) e **Como rodar**
+- [x] `uv sync --locked` ok; ADK fixado com versão exata (série 2, ≥ 2.2.0); `uv.lock` versionado
+- [x] `git diff --stat dados/` vazio; `.env` não versionado; `.env.example` com os nomes das variáveis
+- [x] Garantias G1 a G5 e contrato da API (seções 4 e 5) exercitados com `curl`, incluindo reinício e disputa simultânea
+- [x] README final com **Arquitetura**, **Garantias** (arquivos/trechos reais) e **Como rodar**
 - [ ] Artefatos de cada fase completos em `docs/phases/phase-NN-{slug}/` (`validation.md` com status `clean`, `progress.md` atualizado)
 
 ## 12. Comandos perigosos (restrições)
