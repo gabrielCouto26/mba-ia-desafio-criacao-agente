@@ -140,7 +140,7 @@ As skills foram adaptadas a este projeto (API sem interface, sem testes automati
 - [x] `git diff --stat dados/` vazio; `.env` não versionado; `.env.example` com os nomes das variáveis
 - [x] Garantias G1 a G5 e contrato da API (seções 4 e 5) exercitados com `curl`, incluindo reinício e disputa simultânea
 - [x] README final com **Arquitetura**, **Garantias** (arquivos/trechos reais) e **Como rodar**
-- [ ] Artefatos de cada fase completos em `docs/phases/phase-NN-{slug}/` (`validation.md` com status `clean`, `progress.md` atualizado)
+- [x] Artefatos de cada fase completos em `docs/phases/phase-NN-{slug}/` (`validation.md` com status `clean`, `progress.md` atualizado)
 
 ## 12. Comandos perigosos (restrições)
 

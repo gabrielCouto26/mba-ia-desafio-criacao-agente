@@ -1,7 +1,7 @@
 # phase-05-entrega — Progress
 
-**Status:** in_progress
-**SIs:** 9/10 completed
+**Status:** completed
+**SIs:** 10/10 completed
 
 ### SI-05.1 — Fazer a subida falhar cedo sem GOOGLE_API_KEY
 - **Status:** completed
@@ -131,9 +131,13 @@
   - **Veredito da rodada (passos 1–15): completa.** Todos os 15 passos ok. Único desvio: a contagem literal de `AIza` no histórico (29 menções ao padrão nas docs; 0 chaves no formato real). Foi apresentado ao usuário no SI-05.5 e de novo no SI-05.9 sem pedido de mudança, então segue aceito; se o usuário preferir reescrever as menções (ex.: "prefixo de chave do Google") isso entra antes do commit do SI-05.10, sem alterar o histórico do git.
 
 ### SI-05.10 — Registrar, commitar e publicar
-- **Status:** pending (conferências antes do commit ok; faltam commit, push e restauração final)
-- **Tests:** conferências de repositório: ok antes do commit
+- **Status:** completed
+- **Tests:** conferências de repositório e restauração final: ok
 - **Observations:**
   - Conferências antes do commit (ação 1): `git diff --stat dados/`, `git diff --stat be87e1d HEAD -- dados/` e `git diff --cached --stat -- dados/` → sem saída; `git ls-files --others --exclude-standard` → sem saída (nada em `src/` fora do `.gitignore`; só `__pycache__` ignorado); `pyproject.toml`, `uv.lock`, `.env.example` e `.gitignore` versionados; `git ls-files .env` vazio.
   - Decisão do usuário: manter o desvio da contagem literal de `AIza` como está (29 menções ao padrão nas docs, 0 chaves no formato real).
-  - Pendente (ordem): (1) commit, só quando o usuário pedir; (2) `! git push` pelo usuário e conferência no GitHub (repositório público, `main` com o README final, `git status -sb` sem `ahead`); (3) Ctrl+C na API pelo usuário e `uv run aurora-restaurar` por Claude (saída 0, porta 8000 livre). Na verificação final o item 5 do `CLAUDE.md` §11 (artefatos da fase) é marcado quando este `progress.md` for fechado.
+  - Commits (a pedido do usuário, em dois): `e588173` (`src/aurora/api.py`, 9 inserções) e `671d3fc` (`docs/enunciado.md`, `README.md`, `CLAUDE.md`, `progress.md`); `git show --stat` não lista nada em `dados/` nem `.env`. O `git` mostra `docs/enunciado.md` como arquivo novo e o `README.md` como reescrito, não como rename (o conteúdo do enunciado é byte a byte o do antigo `README.md`).
+  - Push feito pelo usuário (`! git push`); `git status -sb` → `## main...origin/main`, sem `ahead`. Conferência do repositório público no GitHub fica com o usuário.
+  - Restauração final (API parada pelo usuário, porta 8000 livre): `uv run aurora-restaurar` → `saida=0`, "Restaurado: 3 reservas e 2 visitantes carregados de dados/." Com a API subida só para conferir e parada em seguida: 101 → `RSV-1377` (quadra, 2030-03-09); 201 → `RSV-2950`; 302 → `RSV-4821` e Marina Duarte; 101 sem visitantes. O contador de código não diminui na restauração (`max`, ver Garantias G3; o valor não foi lido do banco); `estado/sessoes.db` mantém as sessões da rodada (a restauração não toca nas sessões).
+  - `CLAUDE.md` §11: os 5 itens `[x]`. Este fechamento do `progress.md` e a marcação do item 5 entram num terceiro commit (depois do push dos dois primeiros); o push dele é do usuário.
+  - Histórico de pendências deste SI: (1) commit — feito; (2) push — feito; (3) restauração — feita. (1) commit, só quando o usuário pedir; (2) `! git push` pelo usuário e conferência no GitHub (repositório público, `main` com o README final, `git status -sb` sem `ahead`); (3) Ctrl+C na API pelo usuário e `uv run aurora-restaurar` por Claude (saída 0, porta 8000 livre). Na verificação final o item 5 do `CLAUDE.md` §11 (artefatos da fase) é marcado quando este `progress.md` for fechado.
