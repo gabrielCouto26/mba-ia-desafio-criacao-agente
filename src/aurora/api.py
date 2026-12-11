@@ -1,6 +1,8 @@
 """API do Residencial Aurora: rotas de sessão (ADK persistido) e rotas de verificação (armazenamento direto)."""
 
+import os
 import sqlite3
+import sys
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -209,6 +211,13 @@ def visitantes_do_apartamento(apto: str):
 
 def main() -> None:
     config.carregar_env()
+    if not os.environ.get("GOOGLE_API_KEY", "").strip():
+        print(
+            "GOOGLE_API_KEY não definida: copie .env.example para .env "
+            "e preencha a chave do Google AI Studio",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     armazenamento.criar_schema()  # cria o schema, mas não semeia reservas nem visitantes (G3)
     uvicorn.run(app, host="127.0.0.1", port=8000)
 
